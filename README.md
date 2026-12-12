@@ -1,7 +1,11 @@
 # koon-kernel
 
 Fedora's kernel, tuned for low-latency desktop use, gaming and real-time audio.
-It is the kernel for Kōon OS, which is based on Fedora 45.
+It is the official custom kernel built for **[Kōon OS](https://koon-os.duckdns.org)** (`https://koon-os.duckdns.org`), which is based on Fedora 45.
+
+- **Official Website:** [koon-os.duckdns.org](https://koon-os.duckdns.org)
+- **Kōon OS Repository:** [github.com/egehansimarikk/koon-os](https://github.com/egehansimarikk/koon-os)
+- **Copr Repository:** [copr.fedorainfracloud.org/coprs/egehansimarikk/koon-kernel](https://copr.fedorainfracloud.org/coprs/egehansimarikk/koon-kernel/)
 
 The package is Fedora's official `kernel` dist-git plus one scheduler patch and
 a small set of config overrides. Package names are unchanged (`kernel`,
@@ -94,6 +98,7 @@ Set `FEDORA_BRANCH` to build from another dist-git branch.
 
 ## Credits
 
+[Kōon OS](https://koon-os.duckdns.org) ([GitHub](https://github.com/egehansimarikk/koon-os)),
 [Fedora kernel](https://src.fedoraproject.org/rpms/kernel),
 [BORE](https://github.com/firelzrd/bore-scheduler) by Masahito Suzuki, and
 [CachyOS](https://github.com/CachyOS/kernel-patches).
