@@ -17,7 +17,11 @@ CACHYOS_URL="https://github.com/CachyOS/kernel-patches.git"
 BORE_URL="https://github.com/firelzrd/bore-scheduler.git"
 
 OVERRIDES="$REPO_ROOT/configs/koon-overrides.config"
+OOT_MODULES="$REPO_ROOT/configs/oot-modules.conf"
 BORE_PATCH="koon-bore.patch"
+DONGLE_PATCH="koon-xbox-dongle.patch"
+KMODS_TARBALL="koon-kmods.tar.xz"
+KMODS_SCRIPT="koon-kmods.sh"
 KERNEL_DIR="$WORK_DIR/kernel"
 
 log() { printf '==> %s\n' "$*" >&2; }
@@ -26,7 +30,9 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 for tool in git curl fedpkg spectool rpmbuild tar xz; do
     command -v "$tool" >/dev/null || die "missing required tool: $tool"
 done
-[[ -s "$OVERRIDES" ]] || die "missing $OVERRIDES"
+for file in "$OVERRIDES" "$OOT_MODULES" "$REPO_ROOT/patches/$DONGLE_PATCH" "$REPO_ROOT/rpm/$KMODS_SCRIPT"; do
+    [[ -s "$file" ]] || die "missing $file"
+done
 
 rm -rf "$WORK_DIR"
 mkdir -p "$WORK_DIR" "$OUTPUT_DIR"
@@ -109,6 +115,24 @@ rm -rf "$tree"
 [[ -n "$selected" ]] || die "no BORE patch applies to Fedora kernel $specversion"
 log "Using BORE patch: ${selected#"$WORK_DIR"/}"
 cp "$selected" "$BORE_PATCH"
+cp "$REPO_ROOT/patches/$DONGLE_PATCH" "$REPO_ROOT/rpm/$KMODS_SCRIPT" .
+
+# --- Out-of-tree drivers -----------------------------------------------------
+
+# Copr builds without network access, so the sources travel inside the SRPM.
+log "Fetching out-of-tree drivers"
+kmods="$WORK_DIR/kmods"
+mkdir "$kmods"
+cp -R "$REPO_ROOT/files" "$OOT_MODULES" "$kmods/"
+while read -r name version commit url; do
+    log "$name $version (${commit:0:12})"
+    git init --quiet "$WORK_DIR/oot/$name"
+    git -C "$WORK_DIR/oot/$name" fetch --quiet --depth 1 "$url" "$commit" \
+        || die "cannot fetch $commit from $url"
+    mkdir "$kmods/$name"
+    git -C "$WORK_DIR/oot/$name" archive FETCH_HEAD | tar -x -C "$kmods/$name"
+done < <(grep -v '^#' "$OOT_MODULES")
+tar -C "$kmods" -cJf "$KMODS_TARBALL" .
 
 # --- Config and spec ---------------------------------------------------------
 
@@ -116,6 +140,45 @@ log "Applying Kōon config and spec changes"
 { echo; cat "$OVERRIDES"; } >> kernel-local
 
 sed -i -E 's/^#[[:space:]]*%?define buildid .*/%define buildid .koon/' kernel.spec
+
+# Out-of-tree drivers: declare the sources, build them once the stock kernel's
+# modules are installed and listed, verify their signatures after Fedora signs
+# the buildroot, and put their config files in place on the installed system.
+edit_dir="$WORK_DIR/spec-edits"
+mkdir "$edit_dir"
+# insert_after LINE FILE: append FILE after the only line of kernel.spec equal to LINE.
+insert_after() {
+    local n
+    n="$(grep -nxF -- "$1" kernel.spec | cut -d: -f1)"
+    [[ "$n" =~ ^[0-9]+$ ]] || die "kernel.spec: expected exactly one '$1'"
+    sed -i "${n}r $2" kernel.spec
+}
+
+kmods_build="bash %{SOURCE5001} build %{SOURCE5000} \$RPM_BUILD_ROOT \$KernelVer ../kernel-modules.list %compext %{make} %{?_smp_mflags} ARCH=\$Arch KCFLAGS=\"\$KCFLAGS\""
+printf '%s\n' 'if [ $DoModules -eq 1 ] && [ -z "$Variant" ]; then' "    $kmods_build" 'fi' >"$edit_dir/build"
+insert_after '    fi # $DoModules -eq 1' "$edit_dir/build"
+
+# __spec_install_post: the signing macro is its last line, so continue it.
+signing='  %{__modsign_install_post}'
+printf '%s\n' '  bash %{SOURCE5001} verify "$RPM_BUILD_ROOT"\' '%{nil}' >"$edit_dir/verify"
+insert_after "$signing" "$edit_dir/verify"
+sed -i 's/^  %{__modsign_install_post}$/&\\/' kernel.spec
+
+cat >"$edit_dir/posttrans" <<'SPEC'
+if [ -d /lib/modules/%{KVERREL}%{?1:+%{1}}/koon ]; then\
+	cp -r /lib/modules/%{KVERREL}%{?1:+%{1}}/koon/. /usr/lib/ || :\
+fi\
+SPEC
+insert_after '%{expand:%%posttrans %{?1:%{1}-}modules}\' "$edit_dir/posttrans"
+
+# find-debuginfo strips the modules but keeps their .BTF. Out-of-tree modules also
+# need .BTF.base: without it the kernel refuses to load them (BTF: -22).
+sed -i "s/ --keep-section '\.BTF' / --keep-section '.BTF' --keep-section '.BTF.base' /" kernel.spec
+
+sed -i \
+    -e "/^# END OF PATCH DEFINITIONS/i Patch1001: $DONGLE_PATCH\nSource5000: $KMODS_TARBALL\nSource5001: $KMODS_SCRIPT\n" \
+    -e "/^ApplyOptionalPatch linux-kernel-test\.patch/i ApplyOptionalPatch $DONGLE_PATCH\n" \
+    kernel.spec
 
 # The spec applies patches by name in %prep, so declaring the patch is not
 # enough: it also needs an ApplyOptionalPatch call, after Fedora's own patch.
@@ -137,6 +200,14 @@ expect_once "%define buildid .koon"
 expect_once "Patch1000: $BORE_PATCH"
 expect_once "ApplyOptionalPatch $BORE_PATCH"
 expect_once "$DROP_CONFIGS"
+[[ "$(grep -cF -- "--keep-section '.BTF.base'" kernel.spec)" == 1 ]] \
+    || die "kernel.spec: cannot keep .BTF.base in the modules"
+expect_once "Patch1001: $DONGLE_PATCH"
+expect_once "ApplyOptionalPatch $DONGLE_PATCH"
+expect_once "Source5000: $KMODS_TARBALL"
+expect_once "Source5001: $KMODS_SCRIPT"
+expect_once "    $kmods_build"
+expect_once '  bash %{SOURCE5001} verify "$RPM_BUILD_ROOT"\'
 
 # --- SRPM --------------------------------------------------------------------
 
