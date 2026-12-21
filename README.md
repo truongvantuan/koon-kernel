@@ -151,7 +151,9 @@ Build status and packages:
 
 [GitHub Actions](.github/workflows/build-kernel.yml) runs this on every push to
 `main`, every Monday at 03:00 UTC and on demand, then submits the SRPM to Copr.
-A green workflow means the build was submitted; check Copr for the result.
+When BORE is incompatible the workflow skips cleanly. Otherwise it waits for Copr,
+releases the built Fedora 45 kernel version and notifies koon-os testing.
+Set KOON_DISPATCH_TOKEN with Contents write access to egehansimarikk/koon-os.
 A new kernel series can break one of the pinned drivers: the Copr build then
 fails, and the fix is to move its pin in `configs/oot-modules.conf`.
 

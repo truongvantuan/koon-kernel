@@ -19,6 +19,8 @@ jobs:
     name: Build SRPM and submit to Copr
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      build_id: ${{ steps.submit.outputs.build_id }}
     container:
       image: quay.io/fedora/fedora:rawhide
     defaults:
@@ -26,7 +28,7 @@ jobs:
         shell: bash
     steps:
       - name: Install build tools
-        run: dnf -y install fedpkg rpm-build rpmdevtools git curl copr-cli
+        run: dnf -y install fedpkg rpm-build rpmdevtools git curl copr-cli python3-copr
 
       - name: Check out repository
         uses: actions/checkout@v7
@@ -50,6 +52,113 @@ jobs:
           copr-cli whoami
 
       - name: Submit to Copr
+        id: submit
         if: hashFiles('output/*.src.rpm') != ''
-        # A full kernel build can exceed Copr's default 5 hour limit.
-        run: copr-cli build --nowait --timeout 86400 egehansimarikk/koon-kernel output/*.src.rpm
+        # Use copr-cli's Python client to get the ID without parsing CLI logs.
+        run: |
+          python3 - <<'PY'
+          import glob, os
+          from copr.v3 import Client
+          srpm, = glob.glob("output/*.src.rpm")
+          build = Client.create_from_config_file().build_proxy.create_from_file(
+              "egehansimarikk", "koon-kernel", srpm, buildopts={"timeout": 86400})
+          print(f"Copr build {build.id}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"build_id={int(build.id)}", file=out)
+          PY
+
+  # Stay below the hosted runner's six-hour job limit for long kernel builds.
+  # Each window hands off only if the very same build is still pending.
+  wait1:
+    needs: srpm
+    if: needs.srpm.outputs.build_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    outputs: &result
+      state: ${{ steps.poll.outputs.state }}
+    steps: &poll
+      - id: poll
+        env:
+          BUILD_ID: ${{ needs.srpm.outputs.build_id }}
+        run: |
+          for ((i=0; i<150; i++)); do
+            state=$(curl -fsS --max-time 30 --retry 4 "https://copr.fedorainfracloud.org/api_3/build/$BUILD_ID" | jq -er .state)
+            echo "Copr $BUILD_ID: $state"
+            case "$state" in
+              succeeded) echo 'state=succeeded' >> "$GITHUB_OUTPUT"; exit 0 ;;
+              failed|canceled|cancelled|skipped|forked) exit 1 ;;
+            esac
+            sleep 120
+          done
+          if [[ "$GITHUB_JOB" == wait5 ]]; then
+            echo "::error::Copr $BUILD_ID still pending after 25 hours"
+            exit 1
+          fi
+          echo 'state=pending' >> "$GITHUB_OUTPUT"
+
+  wait2:
+    needs: [srpm, wait1]
+    if: needs.wait1.outputs.state == 'pending'
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    outputs: *result
+    steps: *poll
+  wait3:
+    needs: [srpm, wait2]
+    if: needs.wait2.outputs.state == 'pending'
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    outputs: *result
+    steps: *poll
+  wait4:
+    needs: [srpm, wait3]
+    if: needs.wait3.outputs.state == 'pending'
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    outputs: *result
+    steps: *poll
+  wait5:
+    needs: [srpm, wait4]
+    if: needs.wait4.outputs.state == 'pending'
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    outputs: *result
+    steps: *poll
+
+  publish:
+    needs: [srpm, wait1, wait2, wait3, wait4, wait5]
+    if: >-
+      !cancelled() && !failure() && needs.srpm.outputs.build_id != '' &&
+      (needs.wait1.outputs.state == 'succeeded' || needs.wait2.outputs.state == 'succeeded' ||
+       needs.wait3.outputs.state == 'succeeded' || needs.wait4.outputs.state == 'succeeded' ||
+       needs.wait5.outputs.state == 'succeeded')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      BUILD_ID: ${{ needs.srpm.outputs.build_id }}
+    steps:
+      - name: Read the built kernel-core version from Copr
+        run: |
+          url="https://copr.fedorainfracloud.org/api_3/build-chroot/built-packages?build_id=$BUILD_ID&chrootname=fedora-45-x86_64"
+          version=$(curl -fsS --retry 4 "$url" | jq -er '
+            .packages[] | select(.name == "kernel-core" and .arch == "x86_64") | .version + "-" + .release')
+          [[ "$version" =~ ^[0-9][0-9A-Za-z._+~-]*\.koon\.fc45$ ]]
+          echo "KERNEL_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Create kernel tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url="https://copr.fedorainfracloud.org/coprs/egehansimarikk/koon-kernel/build/$BUILD_ID/"
+          if ! gh release view "$KERNEL_VERSION" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$KERNEL_VERSION" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Kōon kernel $KERNEL_VERSION" --notes "Copr build: $url"
+          fi
+
+      - name: Notify koon-os
+        env:
+          GH_TOKEN: ${{ secrets.KOON_DISPATCH_TOKEN }}
+        run: |
+          gh api --method POST repos/egehansimarikk/koon-os/dispatches \
+            -f event_type=koon-kernel-updated -f "client_payload[kernel_version]=$KERNEL_VERSION"
