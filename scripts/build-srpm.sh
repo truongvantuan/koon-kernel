@@ -112,7 +112,13 @@ for patch in "${candidates[@]}"; do
     log "Does not apply to Fedora $specversion: ${patch#"$WORK_DIR"/}"
 done
 rm -rf "$tree"
-[[ -n "$selected" ]] || die "no BORE patch applies to Fedora kernel $specversion"
+if [[ -z "$selected" ]]; then
+    log "No BORE patch applies to Fedora kernel $specversion yet; skipping build"
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        echo "**Build skipped** — Waiting for an upstream BORE patch compatible with Fedora kernel $specversion." >> "$GITHUB_STEP_SUMMARY"
+    fi
+    exit 0
+fi
 log "Using BORE patch: ${selected#"$WORK_DIR"/}"
 cp "$selected" "$BORE_PATCH"
 cp "$REPO_ROOT/patches/$DONGLE_PATCH" "$REPO_ROOT/rpm/$KMODS_SCRIPT" .

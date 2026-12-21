@@ -37,6 +37,7 @@ jobs:
         run: scripts/build-srpm.sh
 
       - name: Configure copr-cli
+        if: hashFiles('output/*.src.rpm') != ''
         env:
           COPR_API_TOKEN: ${{ secrets.COPR_API_TOKEN }}
         run: |
@@ -49,5 +50,6 @@ jobs:
           copr-cli whoami
 
       - name: Submit to Copr
+        if: hashFiles('output/*.src.rpm') != ''
         # A full kernel build can exceed Copr's default 5 hour limit.
         run: copr-cli build --nowait --timeout 86400 egehansimarikk/koon-kernel output/*.src.rpm
