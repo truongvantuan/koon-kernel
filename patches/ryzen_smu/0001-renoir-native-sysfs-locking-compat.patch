@@ -1,0 +1,685 @@
+diff --git a/drv.c b/drv.c
+index 9dd7471..5344803 100755
+--- a/drv.c
++++ b/drv.c
+@@ -10,11 +10,19 @@
+ #include <linux/init.h>
+ #include <linux/kobject.h>
+ #include <linux/sysfs.h>
++#include <linux/mm.h>
++#include <linux/slab.h>
+ #include <uapi/linux/stat.h>
+ #include <linux/version.h>
+ 
+ #include "smu.h"
+ 
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
++#define KOON_SYSFS_EMIT(buf, fmt, ...) sysfs_emit((buf), (fmt), ##__VA_ARGS__)
++#else
++#define KOON_SYSFS_EMIT(buf, fmt, ...) scnprintf((buf), PAGE_SIZE, (fmt), ##__VA_ARGS__)
++#endif
++
+ #ifndef KBUILD_MODNAME
+     #define KBUILD_MODNAME "ryzen_smu"
+ #endif
+@@ -95,27 +103,38 @@ static ssize_t attr_store_null(struct kobject *kobj, struct kobj_attribute *attr
+ }
+ 
+ static ssize_t drv_version_show(struct kobject *kobj, struct kobj_attribute *attr, char *buff) {
+-    return sprintf(buff, "%s\n", THIS_MODULE->version);
++    return KOON_SYSFS_EMIT(buff, "%s\n", THIS_MODULE->version);
+ }
+ 
+ static ssize_t version_show(struct kobject *kobj, struct kobj_attribute *attr, char *buff) {
+-    return sprintf(buff, "%s\n", g_driver.smu_version);
++    return KOON_SYSFS_EMIT(buff, "%s\n", g_driver.smu_version);
+ }
+ 
+ static ssize_t mp1_if_version_show(struct kobject *kobj, struct kobj_attribute *attr, char *buff) {
+-    return sprintf(buff, "%d\n", smu_get_mp1_if_version());
++    return KOON_SYSFS_EMIT(buff, "%d\n", smu_get_mp1_if_version());
+ }
+ 
+ static ssize_t codename_show(struct kobject *kobj, struct kobj_attribute *attr, char *buff) {
+-    return sprintf(buff, "%02d\n", smu_get_codename());
++    return KOON_SYSFS_EMIT(buff, "%02d\n", smu_get_codename());
+ }
+ 
+ static ssize_t pm_table_show(struct kobject *kobj, struct kobj_attribute *attr, char *buff) {
+-    if (smu_read_pm_table(g_driver.device, g_driver.pm_table, &g_driver.pm_table_read_size) != SMU_Return_OK)
+-        return 0;
++    enum smu_return_val ret;
++    size_t size;
++
++    if (!g_driver.pm_table)
++        return -ENODEV;
++
++    ret = smu_read_pm_table(g_driver.device, g_driver.pm_table, &g_driver.pm_table_read_size);
++    if (ret != SMU_Return_OK)
++        return -EIO;
+ 
+-    memcpy(buff, g_driver.pm_table, g_driver.pm_table_read_size);
+-    return g_driver.pm_table_read_size;
++    size = g_driver.pm_table_read_size;
++    if (size > PAGE_SIZE)
++        return -EOVERFLOW;
++
++    memcpy(buff, g_driver.pm_table, size);
++    return size;
+ }
+ 
+ static ssize_t pm_table_version_show(struct kobject *kobj, struct kobj_attribute *attr, char *buff) {
+@@ -140,20 +159,11 @@ static ssize_t rsmu_cmd_show(struct kobject *kobj, struct kobj_attribute *attr,
+ }
+ 
+ static ssize_t rsmu_cmd_store(struct kobject *kobj, struct kobj_attribute *attr, const char *buff, size_t count) {
+-    u32 op;
+-
+-    // To date, there has never been a command that actually exceeds FFh
+-    //  so 32 bits is overkill but still support it.
+-    switch (count) {
+-        case sizeof(u32):
+-            op = *(u32*)buff;
+-            break;
+-        case sizeof(u8):
+-            op = *(u8*)buff;
+-            break;
+-        default:
+-            return 0;
+-    }
++    u32 op = 0;
++
++    if (count != sizeof(u8) && count != sizeof(u32))
++        return -EINVAL;
++    memcpy(&op, buff, count);
+ 
+     g_driver.smu_rsp = smu_send_command(g_driver.device, op, &g_driver.smu_args, MAILBOX_TYPE_RSMU);
+     return count;
+@@ -167,20 +177,11 @@ static ssize_t mp1_smu_cmd_show(struct kobject *kobj, struct kobj_attribute *att
+ }
+ 
+ static ssize_t mp1_smu_cmd_store(struct kobject *kobj, struct kobj_attribute *attr, const char *buff, size_t count) {
+-    u32 op;
+-
+-    // To date, there has never been a command that actually exceeds FFh
+-    //  so 32 bits is overkill but still support it.
+-    switch (count) {
+-        case sizeof(u32):
+-            op = *(u32*)buff;
+-            break;
+-        case sizeof(u8):
+-            op = *(u8*)buff;
+-            break;
+-        default:
+-            return 0;
+-    }
++    u32 op = 0;
++
++    if (count != sizeof(u8) && count != sizeof(u32))
++        return -EINVAL;
++    memcpy(&op, buff, count);
+ 
+     g_driver.smu_rsp = smu_send_command(g_driver.device, op, &g_driver.smu_args, MAILBOX_TYPE_MP1);
+     return count;
+@@ -194,20 +195,11 @@ static ssize_t hsmp_smu_cmd_show(struct kobject* kobj, struct kobj_attribute* at
+ }
+ 
+ static ssize_t hsmp_smu_cmd_store(struct kobject* kobj, struct kobj_attribute* attr, const char* buff, size_t count) {
+-    u32 op;
+-
+-    // To date, there has never been a command that actually exceeds FFh
+-    //  so 32 bits is overkill but still support it.
+-    switch (count) {
+-        case sizeof(u32) :
+-            op = *(u32*)buff;
+-            break;
+-            case sizeof(u8) :
+-                op = *(u8*)buff;
+-                break;
+-            default:
+-                return 0;
+-    }
++    u32 op = 0;
++
++    if (count != sizeof(u8) && count != sizeof(u32))
++        return -EINVAL;
++    memcpy(&op, buff, count);
+ 
+     g_driver.smu_rsp = smu_send_command(g_driver.device, op, &g_driver.smu_args, MAILBOX_TYPE_HSMP);
+     return count;
+@@ -221,8 +213,8 @@ static ssize_t smu_args_show(struct kobject *kobj, struct kobj_attribute *attr,
+ }
+ 
+ static ssize_t smu_args_store(struct kobject *kobj, struct kobj_attribute *attr, const char *buff, size_t count) {
+-    if (count != sizeof(u32) * 6)
+-        return 0;
++    if (count != sizeof(g_driver.smu_args.args))
++        return -EINVAL;
+ 
+     memcpy(g_driver.smu_args.args, buff, count);
+     return count;
+@@ -239,28 +231,26 @@ static ssize_t smn_store(struct kobject *kobj, struct kobj_attribute *attr, cons
+ size_t count) {
+     u32 address, value;
+ 
+-    switch (count) {
+-        case sizeof(u32):
+-            // One word written means we read this address at buff[0]
+-            address = *(u32*)buff;
+-
+-            if (smu_read_address(g_driver.device, address, &g_driver.smn_result) != SMU_Return_OK)
+-                pr_debug("Failed to read SMN address 0x%x\n", address);
+-            break;
+-        case (sizeof(u32) * 2):
+-            // Two words written means we write the second word to the address of the first word
+-            address = *(u32*)buff;
+-            value = *(u32*)(buff + sizeof(u32));
+-
+-            if (smu_write_address(g_driver.device, address, value) != SMU_Return_OK) {
+-                pr_debug("Failed to write SMN address 0x%x with value 0x%x\n", address, value);
+-                g_driver.smn_result = SMU_Return_PCIFailed;
+-            }
+-            else
+-                g_driver.smn_result = SMU_Return_OK;
+-            break;
+-        default:
+-            return 0;
++    if (count != sizeof(u32) && count != sizeof(u32) * 2)
++        return -EINVAL;
++
++    memcpy(&address, buff, sizeof(address));
++    if (count == sizeof(u32)) {
++        // One word written means we read this address at buff[0]
++        if (smu_read_address(g_driver.device, address, &g_driver.smn_result) != SMU_Return_OK) {
++            pr_debug("Failed to read SMN address 0x%x\n", address);
++            g_driver.smn_result = SMU_Return_PCIFailed;
++        }
++    } else {
++        // Two words written means we write the second word to the address of the first word
++        memcpy(&value, buff + sizeof(u32), sizeof(value));
++
++        if (smu_write_address(g_driver.device, address, value) != SMU_Return_OK) {
++            pr_debug("Failed to write SMN address 0x%x with value 0x%x\n", address, value);
++            g_driver.smn_result = SMU_Return_PCIFailed;
++        }
++        else
++            g_driver.smn_result = SMU_Return_OK;
+     }
+ 
+     return count;
+@@ -336,10 +326,22 @@ static int ryzen_smu_get_version(enum smu_mailbox mb, int show) {
+     return 0;
+ }
+ 
++static void ryzen_smu_reset_optional_attrs(void) {
++    drv_attrs[MAX_ATTRS_LEN - 5] = NULL; /* RSMU command */
++    drv_attrs[MAX_ATTRS_LEN - 4] = NULL; /* PM table size */
++    drv_attrs[MAX_ATTRS_LEN - 3] = NULL; /* PM table */
++    drv_attrs[MAX_ATTRS_LEN - 2] = NULL; /* PM table version */
++    drv_attrs[MAX_ATTRS_LEN - 1] = NULL; /* terminator */
++}
++
+ static int ryzen_smu_probe(struct pci_dev *dev, const struct pci_device_id *id) {
+     enum smu_return_val ret;
++    int err;
+ 
+     g_driver.device = dev;
++    g_driver.pm_table_version = 0;
++    g_driver.pm_table_read_size = PM_TABLE_MAX_SIZE;
++    ryzen_smu_reset_optional_attrs();
+ 
+     pr_info("loading version: %s", THIS_MODULE->version);
+ 
+@@ -404,8 +406,12 @@ static int ryzen_smu_probe(struct pci_dev *dev, const struct pci_device_id *id)
+             if (g_driver.pm_table_version)
+                 drv_attrs[MAX_ATTRS_LEN - 2] = &dev_attr_pm_table_version.attr;
+         }
+-        else
++        else {
+             pr_err("Failed to probe the PM table -- disabling feature (%d)", ret);
++            kfree(g_driver.pm_table);
++            g_driver.pm_table = NULL;
++            g_driver.pm_table_read_size = PM_TABLE_MAX_SIZE;
++        }
+     }
+     else {
+         pr_debug("Notice: PM tables are not supported for the current platform (%d)", ret);
+@@ -416,24 +422,44 @@ _CONTINUE_SETUP:
+     g_driver.drv_kobj = kobject_create_and_add("ryzen_smu_drv", kernel_kobj);
+     if (!g_driver.drv_kobj) {
+         pr_err("Unable to create sysfs interface");
+-        return -ENOMEM;
++        err = -ENOMEM;
++        goto err_cleanup;
+     }
+ 
+-    if (sysfs_create_group(g_driver.drv_kobj, &drv_attr_group))
++    err = sysfs_create_group(g_driver.drv_kobj, &drv_attr_group);
++    if (err) {
++        pr_err("Unable to create sysfs attribute group (%d)", err);
+         kobject_put(g_driver.drv_kobj);
++        g_driver.drv_kobj = NULL;
++        goto err_cleanup;
++    }
+ 
+     return 0;
++
++err_cleanup:
++    kfree(g_driver.pm_table);
++    g_driver.pm_table = NULL;
++    ryzen_smu_reset_optional_attrs();
++    smu_cleanup();
++    g_driver.device = NULL;
++    return err;
+ }
+ 
+ static void ryzen_smu_remove(struct pci_dev *dev) {
+     // Free allocated resources as well as the SMU
+-    if (g_driver.pm_table)
+-        kfree(g_driver.pm_table);
++    kfree(g_driver.pm_table);
++    g_driver.pm_table = NULL;
++    g_driver.pm_table_read_size = PM_TABLE_MAX_SIZE;
++    g_driver.pm_table_version = 0;
++    ryzen_smu_reset_optional_attrs();
+ 
+-    if (g_driver.drv_kobj)
++    if (g_driver.drv_kobj) {
+         kobject_put(g_driver.drv_kobj);
++        g_driver.drv_kobj = NULL;
++    }
+ 
+     smu_cleanup();
++    g_driver.device = NULL;
+ }
+ 
+ static struct pci_device_id ryzen_smu_id_table[] = {
+@@ -463,11 +489,14 @@ static struct pci_driver ryzen_smu_driver = {
+ };
+ 
+ static int __init ryzen_smu_driver_init(void) {
++    int err;
++
+     // By default the driver will not be used to communicate with the
+     //  northbridge so we forcefully tell the system to use it.
+-    if (pci_register_driver(&ryzen_smu_driver) < 0) {
+-        pr_err("Failed to register the PCI driver.");
+-        return 1;
++    err = pci_register_driver(&ryzen_smu_driver);
++    if (err < 0) {
++        pr_err("Failed to register the PCI driver (%d).", err);
++        return err;
+     }
+ 
+     return 0;
+diff --git a/smu.c b/smu.c
+index e6bf768..acea4f2 100755
+--- a/smu.c
++++ b/smu.c
+@@ -6,6 +6,7 @@
+ #include <linux/delay.h>
+ #include <linux/module.h>
+ #include <linux/pci.h>
++#include <linux/processor.h>
+ #include <linux/time.h>
+ 
+ #ifdef __has_include
+@@ -85,38 +86,90 @@ static struct {
+ static DEFINE_MUTEX(amd_pci_mutex);
+ static DEFINE_MUTEX(amd_smu_mutex);
+ 
+-int smu_smn_rw_address(struct pci_dev *dev, u32 address, u32 *value,
+-                       int write) {
++/* Caller must hold amd_pci_mutex. */
++static int __smu_smn_rw_address(struct pci_dev *dev, u32 address, u32 *value,
++                                int write) {
+   int err;
+ 
+-  // This may work differently for multi-NUMA systems.
+-  mutex_lock(&amd_pci_mutex);
+   err = pci_write_config_dword(dev, SMU_PCI_ADDR_REG, address);
+-
+   if (!err) {
+     err = (write ? pci_write_config_dword(dev, SMU_PCI_DATA_REG, *value)
+                  : pci_read_config_dword(dev, SMU_PCI_DATA_REG, value));
+-
+     if (err)
+       pr_warn("Error %s SMN address: 0x%x!\n", write ? "writing" : "reading",
+               address);
+   } else
+     pr_warn("Error programming SMN address: 0x%x!\n", address);
++
++  return err;
++}
++
++int smu_smn_rw_address(struct pci_dev *dev, u32 address, u32 *value,
++                       int write) {
++  int err;
++
++  // This may work differently for multi-NUMA systems.
++  mutex_lock(&amd_pci_mutex);
++  err = __smu_smn_rw_address(dev, address, value, write);
+   mutex_unlock(&amd_pci_mutex);
+ 
+   return err;
+ }
+ 
++/* Caller must hold amd_pci_mutex. */
++static enum smu_return_val __smu_read_address(struct pci_dev *dev, u32 address,
++                                              u32 *value) {
++  return !__smu_smn_rw_address(dev, address, value, 0) ? SMU_Return_OK
++                                                       : SMU_Return_PCIFailed;
++}
++
++/* Caller must hold amd_pci_mutex. */
++static enum smu_return_val __smu_write_address(struct pci_dev *dev, u32 address,
++                                               u32 value) {
++  return !__smu_smn_rw_address(dev, address, &value, 1) ? SMU_Return_OK
++                                                        : SMU_Return_PCIFailed;
++}
++
+ enum smu_return_val smu_read_address(struct pci_dev *dev, u32 address,
+                                      u32 *value) {
+-  return !smu_smn_rw_address(dev, address, value, 0) ? SMU_Return_OK
+-                                                     : SMU_Return_PCIFailed;
++  enum smu_return_val ret;
++
++  mutex_lock(&amd_pci_mutex);
++  ret = __smu_read_address(dev, address, value);
++  mutex_unlock(&amd_pci_mutex);
++
++  return ret;
+ }
+ 
+ enum smu_return_val smu_write_address(struct pci_dev *dev, u32 address,
+                                       u32 value) {
+-  return !smu_smn_rw_address(dev, address, &value, 1) ? SMU_Return_OK
+-                                                      : SMU_Return_PCIFailed;
++  enum smu_return_val ret;
++
++  mutex_lock(&amd_pci_mutex);
++  ret = __smu_write_address(dev, address, value);
++  mutex_unlock(&amd_pci_mutex);
++
++  return ret;
++}
++
++/* Caller must hold amd_smu_mutex and amd_pci_mutex. */
++static enum smu_return_val smu_wait_rsp_locked(struct pci_dev *dev, u32 addr,
++                                               u32 *value) {
++  u32 retries = READ_ONCE(smu_timeout_attempts);
++
++  if (!retries)
++    retries = SMU_RETRIES_MIN;
++
++  do {
++    if (__smu_read_address(dev, addr, value) != SMU_Return_OK)
++      return SMU_Return_PCIFailed;
++    if (*value)
++      return SMU_Return_OK;
++    cpu_relax();
++  } while (--retries);
++
++  *value = 0;
++  return SMU_Return_CommandTimeout;
+ }
+ 
+ void smu_args_init(smu_req_args_t *args, u32 value) {
+@@ -131,7 +184,8 @@ void smu_args_init(smu_req_args_t *args, u32 value) {
+ enum smu_return_val smu_send_command(struct pci_dev *dev, u32 op,
+                                      smu_req_args_t *args,
+                                      enum smu_mailbox mailbox) {
+-  u32 retries, tmp, i, rsp_addr, args_addr, cmd_addr;
++  u32 tmp, i, rsp_addr, args_addr, cmd_addr;
++  enum smu_return_val ret;
+ 
+   // == Pick the correct mailbox address. ==
+   switch (mailbox) {
+@@ -165,83 +219,77 @@ enum smu_return_val smu_send_command(struct pci_dev *dev, u32 op,
+       args->s.arg5);
+ 
+   mutex_lock(&amd_smu_mutex);
++  // Keep amd_pci_mutex across the complete command sequence. This prevents
++  // interleaved SMN traffic and avoids lock/unlock overhead on every poll.
++  mutex_lock(&amd_pci_mutex);
+ 
+   // Step 1: Wait until the RSP register is non-zero.
+-  retries = smu_timeout_attempts;
+-  do
+-    if (smu_read_address(dev, rsp_addr, &tmp) != SMU_Return_OK) {
+-      mutex_unlock(&amd_smu_mutex);
+-      pr_warn("Failed to perform initial probe on SMU RSP!\n");
+-
+-      return SMU_Return_PCIFailed;
+-    }
+-  while (tmp == 0 && retries--);
+-
+-  // Step 1.b: A command is still being processed meaning
+-  //  a new command cannot be issued.
+-  if (!retries && !tmp) {
+-    mutex_unlock(&amd_smu_mutex);
+-    pr_debug("SMU Service Request Failed: Timeout on initial wait for mailbox "
+-             "availability.");
+-
+-    return SMU_Return_CommandTimeout;
++  ret = smu_wait_rsp_locked(dev, rsp_addr, &tmp);
++  if (ret != SMU_Return_OK) {
++    pr_warn("Failed to perform initial probe on SMU RSP!\n");
++    goto out;
+   }
+ 
+   // Step 2: Write zero (0) to the RSP register.
+-  smu_write_address(dev, rsp_addr, 0);
++  ret = __smu_write_address(dev, rsp_addr, 0);
++  if (ret != SMU_Return_OK) {
++    pr_warn("Failed to clear SMU RSP!\n");
++    goto out;
++  }
+ 
+   // Step 3: Write the argument(s) into the argument register(s).
+-  for (i = 0; i < SMU_REQ_MAX_ARGS; i++)
+-    smu_write_address(dev, args_addr + (i * 4), args->args[i]);
++  for (i = 0; i < SMU_REQ_MAX_ARGS; i++) {
++    ret = __smu_write_address(dev, args_addr + (i * 4), args->args[i]);
++    if (ret != SMU_Return_OK) {
++      pr_warn("Failed to write SMU ARG [%u]!\n", i);
++      goto out;
++    }
++  }
+ 
+   // Step 4: Write the message Id into the Message ID register.
+-  smu_write_address(dev, cmd_addr, op);
++  ret = __smu_write_address(dev, cmd_addr, op);
++  if (ret != SMU_Return_OK) {
++    pr_warn("Failed to write SMU command 0x%x!\n", op);
++    goto out;
++  }
+ 
+   // Step 5: Wait until the Response register is non-zero.
+-  do
+-    if (smu_read_address(dev, rsp_addr, &tmp) != SMU_Return_OK) {
+-      mutex_unlock(&amd_smu_mutex);
+-      pr_warn("Failed to perform probe on SMU RSP!\n");
+-
+-      return SMU_Return_PCIFailed;
+-    }
+-  while (tmp == 0 && retries--);
++  ret = smu_wait_rsp_locked(dev, rsp_addr, &tmp);
++  if (ret != SMU_Return_OK) {
++    pr_debug("SMU Service Request Failed: Timeout on command (0x%x) after %u "
++             "attempts.",
++             op, READ_ONCE(smu_timeout_attempts));
++    goto out;
++  }
+ 
+   // Step 6: If the Response register contains OK, then SMU has finished
+-  // processing
+-  //  the message.
+-  if (tmp != SMU_Return_OK && !retries) {
+-    mutex_unlock(&amd_smu_mutex);
+-
+-    // The RSP register is still 0, the SMU is still processing the request or
+-    // has frozen. Either way the command has timed out so indicate as such.
+-    if (!tmp) {
+-      pr_debug("SMU Service Request Failed: Timeout on command (0x%x) after %d "
+-               "attempts.",
+-               op, smu_timeout_attempts);
+-
+-      return SMU_Return_CommandTimeout;
+-    }
+-
++  // processing the message.
++  if (tmp != SMU_Return_OK) {
+     pr_debug("SMU Service Request Failed: Response %Xh was unexpected.", tmp);
+-    return tmp;
++    ret = (enum smu_return_val)tmp;
++    goto out;
+   }
+ 
+   // Step 7: If a return argument is expected, the Argument register may be read
+-  //  at this time.
++  // at this time.
+   for (i = 0; i < SMU_REQ_MAX_ARGS; i++)
+-    if (smu_read_address(dev, args_addr + (i * 4), &args->args[i]) !=
++    if (__smu_read_address(dev, args_addr + (i * 4), &args->args[i]) !=
+         SMU_Return_OK)
+-      pr_warn("Failed to fetch SMU ARG [%d]!\n", i);
++      pr_warn("Failed to fetch SMU ARG [%u]!\n", i);
+ 
++  ret = SMU_Return_OK;
++
++out:
++  mutex_unlock(&amd_pci_mutex);
+   mutex_unlock(&amd_smu_mutex);
+ 
+-  pr_debug(
+-      "SMU Service Response: ID(0x%x) Args(0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x)",
+-      op, args->s.arg0, args->s.arg1, args->s.arg2, args->s.arg3, args->s.arg4,
+-      args->s.arg5);
++  if (ret == SMU_Return_OK)
++    pr_debug(
++        "SMU Service Response: ID(0x%x) Args(0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x)",
++        op, args->s.arg0, args->s.arg1, args->s.arg2, args->s.arg3,
++        args->s.arg4, args->s.arg5);
+ 
+-  return SMU_Return_OK;
++  return ret;
+ }
+ 
+ int smu_resolve_cpu_class(struct pci_dev *dev) {
+@@ -638,6 +686,23 @@ void smu_cleanup(void) {
+     g_smu.pm_table_virt_addr_alt = NULL;
+   }
+ 
++  // Clear cached platform state so a rebind/reprobe works cleanly.
++  g_smu.addr_rsmu_mb_cmd = 0;
++  g_smu.addr_rsmu_mb_rsp = 0;
++  g_smu.addr_rsmu_mb_args = 0;
++  g_smu.mp1_if_ver = IF_VERSION_COUNT;
++  g_smu.addr_mp1_mb_cmd = 0;
++  g_smu.addr_mp1_mb_rsp = 0;
++  g_smu.addr_mp1_mb_args = 0;
++  g_smu.addr_hsmp_mb_cmd = 0;
++  g_smu.addr_hsmp_mb_rsp = 0;
++  g_smu.addr_hsmp_mb_args = 0;
++  g_smu.pm_dram_base = 0;
++  g_smu.pm_dram_base_alt = 0;
++  g_smu.pm_dram_map_size = 0;
++  g_smu.pm_dram_map_size_alt = 0;
++  g_smu.pm_jiffies = 0;
++
+   // Set SMU state to uninitialized, requiring a call to smu_init() again.
+   g_smu.codename = CODENAME_UNDEFINED;
+ }
+@@ -770,8 +835,33 @@ BASE_ADDR_CLASS_3:
+   return (u64)parts[1] << 32 | parts[0];
+ }
+ 
++/* The SMU can transiently reject the PM-table transfer immediately after a
++ * previous mailbox command (CmdRejectedPrereq/Busy), especially during early
++ * boot while firmware and other drivers are initializing. Retry with a short
++ * delay rather than failing the feature permanently. */
++#define SMU_PM_TRANSFER_RETRIES 4
++
++static enum smu_return_val smu_send_pm_transfer_command(struct pci_dev *dev,
++                                                        u32 fn,
++                                                        smu_req_args_t *args) {
++  enum smu_return_val ret;
++  int attempt;
++
++  for (attempt = 0; attempt < SMU_PM_TRANSFER_RETRIES; attempt++) {
++    ret = smu_send_command(dev, fn, args, MAILBOX_TYPE_RSMU);
++    if (ret != SMU_Return_CmdRejectedPrereq &&
++        ret != SMU_Return_CmdRejectedBusy)
++      break;
++    if (attempt + 1 < SMU_PM_TRANSFER_RETRIES)
++      usleep_range(1000, 2000);
++  }
++
++  return ret;
++}
++
+ enum smu_return_val smu_transfer_table_to_dram(struct pci_dev *dev) {
+   smu_req_args_t args;
++  enum smu_return_val ret;
+   u32 fn;
+ 
+   /**
+@@ -828,11 +918,16 @@ enum smu_return_val smu_transfer_table_to_dram(struct pci_dev *dev) {
+     return SMU_Return_Unsupported;
+   }
+ 
+-  return smu_send_command(dev, fn, &args, MAILBOX_TYPE_RSMU);
++  ret = smu_send_pm_transfer_command(dev, fn, &args);
++  if (ret == SMU_Return_OK)
++    g_smu.pm_jiffies = jiffies;
++
++  return ret;
+ }
+ 
+ enum smu_return_val smu_transfer_2nd_table_to_dram(struct pci_dev *dev) {
+   smu_req_args_t args;
++  enum smu_return_val ret;
+   u32 fn;
+ 
+   /**
+@@ -869,7 +964,11 @@ enum smu_return_val smu_transfer_2nd_table_to_dram(struct pci_dev *dev) {
+     return SMU_Return_Unsupported;
+   }
+ 
+-  return smu_send_command(dev, fn, &args, MAILBOX_TYPE_RSMU);
++  ret = smu_send_pm_transfer_command(dev, fn, &args);
++  if (ret == SMU_Return_OK)
++    g_smu.pm_jiffies = jiffies;
++
++  return ret;
+ }
+ 
+ enum smu_return_val smu_get_pm_table_version(struct pci_dev *dev,
+@@ -1224,7 +1323,7 @@ u32 smu_update_pmtable_size(u32 version) {
+ 
+ enum smu_return_val smu_read_pm_table(struct pci_dev *dev, unsigned char *dst,
+                                       size_t *len) {
+-  u32 ret, version, size;
++  u32 ret, version = 0, size;
+ 
+   // The DRAM base does not change after boot meaning it only needs to be
+   //  fetched once.
+@@ -1298,8 +1397,6 @@ enum smu_return_val smu_read_pm_table(struct pci_dev *dev, unsigned char *dst,
+   // Use a minimum interval of 1 ms.
+   if (!g_smu.pm_jiffies ||
+       time_after(jiffies, g_smu.pm_jiffies + msecs_to_jiffies(1))) {
+-    g_smu.pm_jiffies = jiffies;
+-
+     ret = smu_transfer_table_to_dram(dev);
+     if (ret != SMU_Return_OK)
+       return ret;
+@@ -1309,6 +1406,8 @@ enum smu_return_val smu_read_pm_table(struct pci_dev *dev, unsigned char *dst,
+       if (ret != SMU_Return_OK)
+         return ret;
+     }
++
++    g_smu.pm_jiffies = jiffies;
+   }
+ 
+   // Primary PM Table size

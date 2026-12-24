@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+# Verify the running local Koon kernel and HP EliteDesk 405 G6 hardware state.
+# Exit status is non-zero if any required check fails.
+# shellcheck disable=SC2009
+set -euo pipefail
+
+failures=0
+ok() { printf 'OK   %s\n' "$*"; }
+warn() { printf 'WARN %s\n' "$*"; }
+bad() { printf 'FAIL %s\n' "$*" >&2; failures=$((failures + 1)); }
+
+check_cmdline() {
+    local arg=$1
+    if grep -qw -- "$arg" /proc/cmdline; then ok "/proc/cmdline has $arg"; else bad "/proc/cmdline missing $arg"; fi
+}
+check_config_line() {
+    local line=$1
+    if grep -qxF -- "$line" "$cfg"; then ok "config: $line"; else bad "config missing: $line"; fi
+}
+check_sysctl() {
+    local key=$1 expected=$2 actual
+    actual="$(sysctl -n "$key" 2>/dev/null || true)"
+    if [[ "$actual" == "$expected" ]]; then ok "sysctl $key=$actual"; else bad "sysctl $key='$actual' (expected '$expected')"; fi
+}
+
+kernel="$(uname -r)"
+cfg="/boot/config-$kernel"
+
+printf '==> Verifying kernel %s\n' "$kernel"
+if [[ "$kernel" == *koon* ]]; then ok "running Koon kernel $kernel"; else warn "running kernel does not carry Koon tag: $kernel"; fi
+[[ -r "$cfg" ]] || bad "missing $cfg"
+
+check_cmdline threadirqs
+for line in \
+    'CONFIG_DEBUG_INFO_BTF=y' \
+    'CONFIG_SCHED_CLASS_EXT=y' \
+    'CONFIG_SCHED_BORE=y' \
+    'CONFIG_PREEMPT=y' \
+    'CONFIG_HZ=1000' \
+    'CONFIG_NTSYNC=y' \
+    'CONFIG_LRU_GEN_ENABLED=y' \
+    'CONFIG_CMDLINE_BOOL=y' \
+    'CONFIG_CMDLINE="threadirqs"' \
+    '# CONFIG_CMDLINE_OVERRIDE is not set' \
+    'CONFIG_X86_AMD_PSTATE=y' \
+    'CONFIG_X86_AMD_PSTATE_DEFAULT_MODE=3' \
+    'CONFIG_HP_WMI=m' \
+    'CONFIG_HP_BIOSCFG=m' \
+    'CONFIG_SENSORS_K10TEMP=m' \
+    'CONFIG_DRM_AMDGPU=m' \
+    'CONFIG_DRM_AMDGPU_USERPTR=y' \
+    'CONFIG_SND_HDA_INTEL=m' \
+    'CONFIG_SND_HDA_CODEC_REALTEK=m' \
+    'CONFIG_SND_HDA_CODEC_ALC662=m' \
+    'CONFIG_IWLWIFI=m' \
+    'CONFIG_IWLMVM=m' \
+    'CONFIG_BT_HCIBTUSB=m' \
+    'CONFIG_R8169=m' \
+    'CONFIG_BLK_DEV_NVME=m' \
+    'CONFIG_MODULE_SIG_SHA512=y'; do
+    check_config_line "$line"
+done
+if grep -qxF 'CONFIG_TCP_CONG_BBR3=y' "$cfg"; then
+    check_config_line 'CONFIG_TCP_CONG_BBR3=y'
+    if grep -qw bbr3 /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null; then
+        ok "BBRv3 congestion control available (default remains BBR)"
+    else
+        bad "CONFIG_TCP_CONG_BBR3=y but bbr3 not in tcp_available_congestion_control"
+    fi
+fi
+
+check_sysctl kernel.sched_bore 1
+check_sysctl vm.swappiness 10
+check_sysctl vm.max_map_count 2147483642
+check_sysctl vm.vfs_cache_pressure 50
+check_sysctl kernel.sched_rt_runtime_us 980000
+check_sysctl net.ipv4.tcp_congestion_control bbr
+check_sysctl net.core.default_qdisc fq
+if grep -q '\[always\]' /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null; then
+    ok "THP enabled=always"
+else
+    warn "THP enabled=$(cat /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || echo n/a) (run scripts/apply-host-tuning.sh)"
+fi
+if grep -q '\[defer+madvise\]' /sys/kernel/mm/transparent_hugepage/defrag 2>/dev/null; then
+    ok "THP defrag=defer+madvise"
+else
+    warn "THP defrag=$(cat /sys/kernel/mm/transparent_hugepage/defrag 2>/dev/null || echo n/a)"
+fi
+for mnt in / /home /boot; do
+    opts="$(findmnt -no OPTIONS --target "$mnt" 2>/dev/null || true)"
+    if [[ ",$opts," == *,noatime,* ]]; then
+        ok "$mnt mounted noatime"
+    else
+        warn "$mnt not mounted noatime (run scripts/apply-host-tuning.sh)"
+    fi
+done
+if [[ -r /etc/pipewire/pipewire.conf.d/99-koon-lowlatency.conf ]]; then
+    ok "PipeWire low-latency config present"
+else
+    warn "PipeWire low-latency config missing"
+fi
+if command -v pw-metadata >/dev/null 2>&1; then
+    # PipeWire runs in the login user's session; when this script is invoked via
+    # sudo, XDG_RUNTIME_DIR points at root and pw-metadata cannot connect.
+    pw_uid="${SUDO_UID:-$(id -u)}"
+    if [[ "$(id -u)" -eq 0 && "$pw_uid" != 0 ]]; then
+        pw_q="$(sudo -u "#$pw_uid" env XDG_RUNTIME_DIR="/run/user/$pw_uid" \
+            pw-metadata -n settings 0 2>/dev/null \
+            | awk -F"'" '/clock\.quantum/ {print $4; exit}' || true)"
+    else
+        pw_q="$(pw-metadata -n settings 0 2>/dev/null | awk -F"'" '/clock\.quantum/ {print $4; exit}' || true)"
+    fi
+    if [[ "$pw_q" == 256 ]]; then ok "PipeWire quantum=256"; else warn "PipeWire quantum=${pw_q:-unavailable} (restart PipeWire/session)"; fi
+fi
+if [[ ! -e /etc/modprobe.d/99-amdgpu-overdrive.conf ]]; then
+    ok "no stale amdgpu overdrive modprobe override"
+else
+    warn "stale /etc/modprobe.d/99-amdgpu-overdrive.conf present"
+fi
+
+if [[ -d /sys/kernel/sched_ext ]]; then ok "sched_ext interface present"; else bad "sched_ext interface missing"; fi
+if [[ -r /sys/kernel/sched_ext/state ]]; then ok "sched_ext state: $(cat /sys/kernel/sched_ext/state)"; fi
+irq_threads="$(ps -eLo comm 2>/dev/null | grep -c '^irq/' || true)"
+if ((irq_threads >= 10)); then ok "threadirqs active ($irq_threads IRQ threads)"; else bad "only $irq_threads IRQ threads"; fi
+
+for p in \
+    /sys/devices/system/cpu/amd_pstate/status \
+    /sys/devices/system/cpu/cpufreq/policy0/scaling_driver \
+    /sys/devices/system/cpu/cpufreq/policy0/scaling_governor \
+    /sys/devices/system/cpu/cpufreq/policy0/energy_performance_preference; do
+    [[ -r "$p" ]] || { bad "missing $p"; continue; }
+    value="$(cat "$p")"
+    case "$p" in
+        */amd_pstate/status)
+            if [[ "$value" == active ]]; then ok "amd_pstate=active"; else bad "amd_pstate=$value"; fi
+            ;;
+        */scaling_driver)
+            if [[ "$value" == amd-pstate-epp ]]; then ok "cpufreq=amd-pstate-epp"; else bad "cpufreq=$value"; fi
+            ;;
+        */scaling_governor)
+            if [[ "$value" == performance ]]; then ok "governor=performance"; else warn "governor=$value"; fi
+            ;;
+        */energy_performance_preference)
+            if [[ "$value" == performance ]]; then ok "EPP=performance"; else warn "EPP=$value"; fi
+            ;;
+    esac
+done
+
+# Verify the out-of-tree driver is signed with the kernel's own key.
+ko="$(find "/lib/modules/$kernel/extra/koon" -maxdepth 1 -type f -name 'ryzen_smu.ko.*' -print -quit 2>/dev/null || true)"
+if [[ -n "$ko" && -r "$ko" ]]; then
+    ok "ryzen_smu module present ($(basename "$ko"))"
+    ref="$(find "/lib/modules/$kernel/kernel/drivers/platform/x86" -name 'hp-wmi.ko*' -print -quit 2>/dev/null || true)"
+    k1="$(modinfo -F sig_key "$ko" 2>/dev/null || true)"
+    a1="$(modinfo -F sig_hashalgo "$ko" 2>/dev/null || true)"
+    if [[ -n "$ref" ]]; then
+        k2="$(modinfo -F sig_key "$ref" 2>/dev/null || true)"
+        if [[ -n "$k1" && "$k1" == "$k2" && "$a1" == sha512 ]]; then ok "ryzen_smu signed with kernel key (sha512)"; else bad "ryzen_smu signature mismatch"; fi
+    fi
+    tmpko="$(mktemp)"
+    decompress_ok=0
+    case "$ko" in
+        *.xz) xz -dc "$ko" >"$tmpko" 2>/dev/null && decompress_ok=1 ;;
+        *.zst) zstd -dc "$ko" >"$tmpko" 2>/dev/null && decompress_ok=1 ;;
+        *) cp "$ko" "$tmpko" && decompress_ok=1 ;;
+    esac
+    if ((decompress_ok)); then
+        sections="$(readelf -SW "$tmpko" 2>/dev/null || true)"
+        if grep -q ' .BTF ' <<<"$sections" && grep -q ' \.BTF\.base ' <<<"$sections"; then ok "ryzen_smu has .BTF and .BTF.base"; else bad "ryzen_smu missing BTF sections"; fi
+    else
+        bad "cannot decompress $ko"
+    fi
+    rm -f "$tmpko"
+else
+    bad "missing /lib/modules/$kernel/extra/koon/ryzen_smu.ko.xz or .ko.zst"
+fi
+if [[ -r /sys/kernel/ryzen_smu_drv/drv_version ]]; then
+    ok "ryzen_smu loaded, driver version $(cat /sys/kernel/ryzen_smu_drv/drv_version)"
+else
+    warn "ryzen_smu not currently loaded"
+fi
+
+if [[ -r /sys/module/snd_hda_intel/parameters/power_save ]]; then
+    hda_ps="$(cat /sys/module/snd_hda_intel/parameters/power_save)"
+    if [[ "$hda_ps" == 0 ]]; then ok "HDA power_save=0 (host tuning applied)"; else warn "HDA power_save=$hda_ps (run scripts/apply-host-tuning.sh)"; fi
+fi
+if [[ -r /sys/module/iwlwifi/parameters/power_save ]]; then
+    wifi_ps="$(cat /sys/module/iwlwifi/parameters/power_save)"
+    if [[ "$wifi_ps" == N || "$wifi_ps" == 0 ]]; then ok "iwlwifi power_save=$wifi_ps"; else warn "iwlwifi power_save=$wifi_ps"; fi
+fi
+if [[ -r /sys/module/iwlmvm/parameters/power_scheme ]]; then
+    wifi_scheme="$(cat /sys/module/iwlmvm/parameters/power_scheme)"
+    if [[ "$wifi_scheme" == 1 ]]; then ok "iwlmvm power_scheme=1 (active/CAM)"; else warn "iwlmvm power_scheme=$wifi_scheme (1 configured in 99-koon-wifi.conf; reboot/reload to apply)"; fi
+fi
+if [[ -r /sys/module/amdgpu/parameters/ppfeaturemask ]]; then
+    gpu_mask="$(cat /sys/module/amdgpu/parameters/ppfeaturemask)"
+    if [[ "${gpu_mask,,}" == 0xfff7bfff ]]; then ok "amdgpu ppfeaturemask=$gpu_mask (overdrive disabled)"; else warn "amdgpu ppfeaturemask=$gpu_mask (0xfff7bfff configured in 99-koon-gpu.conf; reboot to apply)"; fi
+fi
+gpu_dev=""
+for card in /sys/class/drm/card[0-9]*; do
+    if [[ -r "$card/device/vendor" && "$(cat "$card/device/vendor")" == 0x1002 ]]; then gpu_dev="$card/device"; break; fi
+done
+if [[ -n "$gpu_dev" ]]; then
+    gpu_dpm="$(cat "$gpu_dev/power_dpm_force_performance_level" 2>/dev/null || true)"
+    if [[ "$gpu_dpm" == high ]]; then ok "amdgpu DPM=high"; else warn "amdgpu DPM=$gpu_dpm (expected high in desktop-performance)"; fi
+    gpu_vram_used="$(cat "$gpu_dev/mem_info_vram_used" 2>/dev/null || true)"
+    gpu_vram_total="$(cat "$gpu_dev/mem_info_vram_total" 2>/dev/null || true)"
+    [[ -n "$gpu_vram_total" ]] && ok "amdgpu VRAM ${gpu_vram_used:-?}/${gpu_vram_total} bytes"
+fi
+if command -v iw >/dev/null 2>&1; then
+    for iface in $(iw dev 2>/dev/null | awk '$1 == "Interface" {print $2}'); do
+        wifi_ps_state="$(iw dev "$iface" get power_save 2>/dev/null | awk -F': ' '{print $2}')"
+        if [[ "$wifi_ps_state" == off ]]; then ok "Wi-Fi $iface power save off"; else warn "Wi-Fi $iface power save=$wifi_ps_state"; fi
+    done
+fi
+if [[ -r /sys/module/btusb/parameters/enable_autosuspend ]]; then
+    bt_ps="$(cat /sys/module/btusb/parameters/enable_autosuspend)"
+    if [[ "$bt_ps" == N || "$bt_ps" == 0 ]]; then ok "btusb autosuspend disabled"; else warn "btusb autosuspend=$bt_ps (run scripts/apply-host-tuning.sh)"; fi
+fi
+hp_sensor=""
+for h in /sys/class/hwmon/hwmon*; do
+    if [[ "$(cat "$h/name" 2>/dev/null)" == hp_wmi_sensors ]]; then hp_sensor="$h"; break; fi
+done
+if [[ -n "$hp_sensor" ]]; then
+    fan_rpm="$(cat "$hp_sensor/fan1_input" 2>/dev/null || true)"
+    if [[ "$fan_rpm" =~ ^[0-9]+$ && "$fan_rpm" -gt 0 ]]; then ok "HP WMI fan sensor active (${fan_rpm} RPM)"; else warn "HP WMI sensors present, fan RPM=${fan_rpm:-unavailable}"; fi
+else
+    bad "hp-wmi-sensors hwmon missing (run scripts/apply-host-tuning.sh)"
+fi
+
+for mod in amdgpu snd_hda_intel iwlwifi btusb nvme zram k10temp hp_wmi hp_wmi_sensors; do
+    if lsmod | awk '{print $1}' | grep -qx "$mod"; then ok "module loaded: $mod"; else bad "module not loaded: $mod"; fi
+done
+
+if vainfo 2>/dev/null | grep -q 'Driver version'; then ok "VA-API works"; else bad "VA-API check failed"; fi
+if aplay -l 2>/dev/null | grep -q 'ALC897 Analog'; then ok "ALC897 analog audio present"; else bad "ALC897 audio missing"; fi
+if iw dev 2>/dev/null | grep -qw wlp3s0; then ok "Wi-Fi interface present"; else bad "Wi-Fi interface missing"; fi
+if iw dev wlp3s0 link 2>/dev/null | grep -q '^Connected'; then ok "Wi-Fi connected"; else warn "Wi-Fi not connected"; fi
+if command -v bluetoothctl >/dev/null && bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then ok "Bluetooth powered"; else warn "Bluetooth not powered/verified"; fi
+
+if btrfs device stats / 2>/dev/null | awk -F'[.[:space:]]+' '/_errs/ && $0 !~ / 0$/ {bad=1} END{exit bad?1:0}'; then ok "Btrfs device stats clean"; else bad "Btrfs reports device errors"; fi
+if zramctl 2>/dev/null | grep -q '/dev/zram0'; then ok "zram swap present"; else bad "zram swap missing"; fi
+
+if systemctl --failed --no-legend --no-pager 2>/dev/null | grep -q .; then
+    bad "failed systemd units: $(systemctl --failed --no-legend --no-pager 2>/dev/null | awk '{print $1}' | paste -sd, -)"
+else
+    ok "no failed systemd units"
+fi
+if journalctl -k -b --no-pager 2>/dev/null | grep -Eq 'Kernel panic|Oops:|BUG: unable|general protection fault|Call Trace:'; then
+    bad "kernel oops/panic found in journal"
+else
+    ok "no kernel oops/panic in current boot"
+fi
+if journalctl -k -b --no-pager 2>/dev/null | grep -q 'sched_ext: Failed to register kfunc sets'; then
+    bad "sched_ext kfunc registration failed in journal"
+else
+    ok "no sched_ext kfunc registration failure in current boot"
+fi
+
+if ((failures)); then
+    printf '==> Verification FAILED (%d checks)\n' "$failures" >&2
+    exit 1
+fi
+printf '==> Verification PASSED\n'
