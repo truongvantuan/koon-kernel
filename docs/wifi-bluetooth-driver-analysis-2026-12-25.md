@@ -1,5 +1,10 @@
 # Intel 8265 Wi-Fi + Bluetooth driver analysis and latency/performance tuning
 
+> **Update 2026-12-25:** `.koon.hp.74g` was built, installed, booted, and
+> verified with `# CONFIG_BT_HCIBTUSB_POLL_SYNC is not set` compiled into the
+> kernel (BORE 7.0.6 stable) plus all selected Linux 7.4/Zen/NVMe changes. See
+> [kernel-74g-build-install-verification-2026-12-25.md](kernel-74g-build-install-verification-2026-12-25.md).
+
 Date: 2026-12-25  
 Host profile: HP EliteDesk 405 G6, Linux 7.4.0-59.koon.hp.74e.fc46.x86_64  
 Hardware:

@@ -80,6 +80,11 @@ if grep -qxF 'CONFIG_TCP_CONG_BBR3=y' "$cfg"; then
         bad "CONFIG_TCP_CONG_BBR3=y but bbr3 not in tcp_available_congestion_control"
     fi
 fi
+if grep -qxF '# CONFIG_BT_HCIBTUSB_POLL_SYNC is not set' "$cfg"; then
+    ok "btusb poll_sync disabled by default in kernel config"
+else
+    warn "btusb poll_sync not disabled in kernel config (run time override expected)"
+fi
 
 check_sysctl kernel.sched_bore 1
 check_sysctl vm.swappiness 10
@@ -234,6 +239,67 @@ if [[ -n "$gpu_dev" ]]; then
     gpu_vram_total="$(cat "$gpu_dev/mem_info_vram_total" 2>/dev/null || true)"
     [[ -n "$gpu_vram_total" ]] && ok "amdgpu VRAM ${gpu_vram_used:-?}/${gpu_vram_total} bytes"
 fi
+
+# Display/monitor profile (HP EliteDesk 405 G6 + HKC MG27S9Q on DP-2).
+drm_dbg=/sys/kernel/debug/dri/0000:06:00.0
+if [[ -r /sys/class/drm/card1-DP-2/status ]]; then
+    dp_status="$(cat /sys/class/drm/card1-DP-2/status 2>/dev/null || true)"
+    if [[ "$dp_status" == connected ]]; then ok "Display DP-2 connected"; else warn "Display DP-2 status=$dp_status"; fi
+fi
+if [[ -r "$drm_dbg/DP-2/vrr_range" ]] \
+    && grep -q 'Min: 48' "$drm_dbg/DP-2/vrr_range" 2>/dev/null \
+    && grep -q 'Max: 144' "$drm_dbg/DP-2/vrr_range" 2>/dev/null; then
+    ok "Display adaptive-sync range 48-144 Hz"
+else
+    warn "Display VRR range not readable or unexpected"
+fi
+if [[ -r "$drm_dbg/DP-2/output_bpc" ]] && grep -q 'Maximum: 8' "$drm_dbg/DP-2/output_bpc" 2>/dev/null; then
+    ok "Display sink max 8 bpc (matches EDID)"
+else
+    warn "Display output bpc capability not verified"
+fi
+if [[ -r "$drm_dbg/DP-2/link_settings" ]] && grep -q 'Current:  4  0x14' "$drm_dbg/DP-2/link_settings" 2>/dev/null; then
+    ok "Display DP link 4 lanes HBR2 (0x14)"
+else
+    warn "Display DP link settings not verified"
+fi
+if [[ -r "$drm_dbg/crtc-0/amdgpu_current_bpc" ]] && grep -q 'Current: 8' "$drm_dbg/crtc-0/amdgpu_current_bpc" 2>/dev/null; then
+    ok "Display active output 8 bpc"
+else
+    warn "Display active bpc not verified"
+fi
+if [[ -r "$drm_dbg/crtc-0/amdgpu_current_colorspace" ]] && grep -q 'sRGB' "$drm_dbg/crtc-0/amdgpu_current_colorspace" 2>/dev/null; then
+    ok "Display active colorspace sRGB"
+else
+    warn "Display colorspace not verified"
+fi
+if [[ -r "$drm_dbg/state" ]] && grep -q 'mode: "2560x1440": 144 575020' "$drm_dbg/state" 2>/dev/null; then
+    ok "Display active mode 2560x1440@144 (575.02 MHz pixel clock)"
+else
+    warn "Display active mode not verified"
+fi
+if [[ -r "$drm_dbg/framebuffer" ]] && grep -q 'modifier=0x200000440517901' "$drm_dbg/framebuffer" 2>/dev/null; then
+    ok "Display primary scanout uses tiled+DCC explicit modifier"
+else
+    warn "Display DCC/modifier scanout not verified"
+fi
+display_home=/home/tvtuan
+if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != root ]]; then
+    _home="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6 || true)"
+    [[ -n "$_home" ]] && display_home="$_home"
+fi
+if [[ -r "$display_home/.config/monitors.xml" ]]; then
+    if grep -q '<width>2560</width>' "$display_home/.config/monitors.xml" \
+        && grep -q '<height>1440</height>' "$display_home/.config/monitors.xml" \
+        && grep -q '<rate>144.000</rate>' "$display_home/.config/monitors.xml" \
+        && grep -q '<ratemode>variable</ratemode>' "$display_home/.config/monitors.xml" \
+        && grep -q '<scale>1</scale>' "$display_home/.config/monitors.xml"; then
+        ok "GNOME monitor config: 2560x1440@144 variable, scale 1.0"
+    else
+        warn "GNOME monitor config differs from native 144 Hz variable/scale 1.0"
+    fi
+fi
+
 if command -v iw >/dev/null 2>&1; then
     for iface in $(iw dev 2>/dev/null | awk '$1 == "Interface" {print $2}'); do
         wifi_ps_state="$(iw dev "$iface" get power_save 2>/dev/null | awk -F': ' '{print $2}')"
