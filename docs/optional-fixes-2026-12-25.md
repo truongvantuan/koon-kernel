@@ -47,7 +47,24 @@ quirk fix in [nvme-p41-plus-quirk-fix-2026-12-25.md](nvme-p41-plus-quirk-fix-202
 ### DNF metadata cache
 
 - Ran `dnf clean metadata` to clear stale cached repomd/Solv metadata.
-- No package removals or upgrades were performed.
+- No DNF upgrades were performed; the Focus Timer removal above is the only
+  package change.
+
+### Post-reboot verification
+
+- NVMe quirk active (`025e:f1ab:dmapool_align_512` in `/proc/cmdline` and
+  `dmapool_align_512` in `/sys/class/nvme/nvme0/quirks`), zero
+  `IO_PAGE_FAULT` events during/after the post-boot scrub.
+- `verify-kernel.sh` PASSED; no failed system or user units.
+- IBus GNOME session unit remains masked (`LoadState=masked`); Fcitx5 active.
+- Focus Timer duplicate removed; local extension still present; no duplicate
+  warning in current boot.
+- DNF stale checksum warnings no longer appeared in current boot.
+- One harmless early initramfs `Failed to find module 'maccel'` line remains
+  only because the current ESP UKI embeds the older Fedora initramfs; maccel
+  autoloaded through udev on the real root at 12:13:01 and connected to both
+  Logitech input devices. Next rebuilt kernel/UKI will drop the stale
+  `maccel.conf` from its initramfs.
 
 ## Reviewed but intentionally left alone
 

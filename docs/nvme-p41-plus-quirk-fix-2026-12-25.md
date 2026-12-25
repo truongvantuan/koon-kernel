@@ -39,3 +39,20 @@ Confirmed after applying:
 
 Do not permanently use `iommu=pt` or disable the IOMMU; that can hide the
 over-read without eliminating corruption risk.
+
+## Post-reboot verification (2026-12-25 12:13–12:18 +07)
+
+- Booted `7.4.0-59.koon.hp.74e.fc46.x86_64`, `BootCurrent 0005`, unchanged
+  BootOrder `0005,0006,0004,0007,0002`; GRUB default now `.74e`.
+- `/proc/cmdline` contains `nvme.quirks=025e:f1ab:dmapool_align_512`.
+- `/sys/module/nvme/parameters/quirks` = `025e:f1ab:dmapool_align_512`.
+- `/sys/class/nvme/nvme0/quirks` = `dmapool_align_512`.
+- Current boot `IO_PAGE_FAULT` count: **0** through the post-boot scrub.
+- `scripts/verify-kernel.sh`: **PASSED** with the NVMe cmdline and module
+  quirk checks both OK.
+- Fresh Btrfs scrub: 154.58 GiB at 1.39 GiB/s, 1m51s, **no errors found**;
+  `btrfs device stats /` all zero.
+- NVMe SMART unchanged: `critical_warning=0`, `media_errors=0`,
+  `num_err_log_entries=114`, `percentage_used=37%`, `unsafe_shutdowns=1119`;
+  temperature rose to 76 °C during scrub with zero warning/critical
+  temperature time events (settling to 64 °C afterward).
