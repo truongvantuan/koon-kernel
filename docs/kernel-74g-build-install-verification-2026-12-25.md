@@ -110,13 +110,49 @@ Rebooted via `systemctl reboot --no-block`. Boot results:
   `LOAD_TA` informational error, maccel DKMS module taint (MOK-signed
   out-of-tree module), and the SfP/WsP HCI LE Coded PHY quirk warning.
 
+## Post-install soak and all-adjustments verification (2026-12-25 16:37-16:40)
+
+On the booted `.74g` kernel, after 34 minutes uptime:
+
+- Btrfs scrub on `/` completed in **1m58s** over **161.04 GiB** at
+  **1.36 GiB/s**, **no errors found**; `btrfs device stats /` all zero
+  (write/read/flush/corruption/generation errors).
+- NVMe SMART: overall health **PASSED**, `Critical Warning=0`,
+  `Media and Data Integrity Errors=0`, `Percentage Used=37%`,
+  `Error Information Log Entries=114` unchanged; temporary peak during scrub
+  74 C, cooled to 49 C.
+- Current boot `IO_PAGE_FAULT` count: **0**; no Oops/panic; no failed system
+  or user units.
+- `scripts/verify-kernel.sh`: **105 OK, 0 WARN, 0 FAIL**.
+- Detailed live audit (`/home/tvtuan/kernel-dev/zen-audit/verify-all-adjustments-20261225.txt`):
+  **86 pass, 0 fail**, covering:
+  - kernel/boot `.74g`, BootCurrent `0003`, BootOrder
+    `0003,0005,0006,0007,0002`, `.74e`/`.74d` fallbacks, `.74f` backup present
+  - kernel config (BORE, BBR3/default bbr, poll_sync disabled, BTF, sched_ext,
+    NTSYNC, `threadirqs`, HZ=1000, zstd modules)
+  - all host tuning files and live module/sysfs parameters (HDA, amdgpu,
+    iwlwifi/iwlmvm, btusb, Wi-Fi power save off)
+  - sysctls, noatime mounts, THP, zram, PipeWire quantum 256
+  - active services, loaded modules (maccel, ryzen_smu, amdgpu, iwlwifi,
+    iwlmvm, btusb, nvme, zram), stale/duplicate cleanup
+  - Bluetooth `FC750RBT` connected, `force_poll_sync=N`, fast-connectable
+    active; Wi-Fi connected (`-60 dBm`, RX 526.6 Mb/s NSS2 VHT80)
+  - Display: DP-2 connected, VRR 48-144, 8 bpc sRGB, 4-lane HBR2, active
+    2560x1440@144, DCC modifier, GNOME variable/scale 1.0
+  - NVMe quirk active, Btrfs stats zero, SMART healthy, IO_PAGE_FAULT=0,
+    BBR3 available with default `bbr`
+  - User IBus GNOME session service masked; no failed user units
+
 ## Cleanup / backups
 
-- Original `.74e`/`.74d` and old `.74f` packages/UKIs/entries remain
-  available as documented fallbacks except `.74f` removed from the installed
-  kernel set after backup; `.74f` artifacts remain in
+- Original `.74e`/`.74d` packages/UKIs/entries remain available as fallbacks.
+  `.74f` was removed from the installed kernel set after confirming its
+  artifacts remain backed up in
   `/home/tvtuan/koon-crash-backup-20261224-1025/`.
 - Pre-install boot metadata backup:
   `/home/tvtuan/koon-74g-backup-20261225/`.
 - Source/build/SRPM/RPM output:
   `build-7.4/`, `output-7.4/`, `~/rpmbuild-7.4/RPMS/x86_64/`.
+- Verification logs under `/home/tvtuan/kernel-dev/zen-audit/`:
+  `build-74g.log`, `install-74g.log`, `remove-74f.log`,
+  `verify-post-74g-clean.txt`, `verify-all-adjustments-20261225.txt`.
