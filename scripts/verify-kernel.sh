@@ -204,6 +204,21 @@ if [[ -r /sys/module/iwlmvm/parameters/power_scheme ]]; then
     wifi_scheme="$(cat /sys/module/iwlmvm/parameters/power_scheme)"
     if [[ "$wifi_scheme" == 1 ]]; then ok "iwlmvm power_scheme=1 (active/CAM)"; else warn "iwlmvm power_scheme=$wifi_scheme (1 configured in 99-koon-wifi.conf; reboot/reload to apply)"; fi
 fi
+for kv in \
+    'bt_coex_active:Y' \
+    'uapsd_disable:3' \
+    'swcrypto:0' \
+    'disable_11ac:N'; do
+    key="${kv%%:*}" expected="${kv#*:}"
+    p="/sys/module/iwlwifi/parameters/$key"
+    [[ -r "$p" ]] || continue
+    actual="$(cat "$p" 2>/dev/null || true)"
+    if [[ "$actual" == "$expected" ]]; then
+        ok "iwlwifi $key=$actual"
+    else
+        warn "iwlwifi $key=$actual (expected $expected in 99-koon-wifi.conf)"
+    fi
+done
 if [[ -r /sys/module/amdgpu/parameters/ppfeaturemask ]]; then
     gpu_mask="$(cat /sys/module/amdgpu/parameters/ppfeaturemask)"
     if [[ "${gpu_mask,,}" == 0xfff7bfff ]]; then ok "amdgpu ppfeaturemask=$gpu_mask (overdrive disabled)"; else warn "amdgpu ppfeaturemask=$gpu_mask (0xfff7bfff configured in 99-koon-gpu.conf; reboot to apply)"; fi
@@ -228,6 +243,39 @@ fi
 if [[ -r /sys/module/btusb/parameters/enable_autosuspend ]]; then
     bt_ps="$(cat /sys/module/btusb/parameters/enable_autosuspend)"
     if [[ "$bt_ps" == N || "$bt_ps" == 0 ]]; then ok "btusb autosuspend disabled"; else warn "btusb autosuspend=$bt_ps (run scripts/apply-host-tuning.sh)"; fi
+fi
+for dev in /sys/bus/usb/devices/*; do
+    [[ -r "$dev/idVendor" && -r "$dev/idProduct" ]] || continue
+    if [[ "$(cat "$dev/idVendor")" == 8087 && "$(cat "$dev/idProduct")" == 0a2b ]]; then
+        bt_usb_power="$(cat "$dev/power/control" 2>/dev/null || true)"
+        if [[ "$bt_usb_power" == on ]]; then ok "Intel BT USB power/control=on"; else warn "Intel BT USB power/control=$bt_usb_power (expected on)"; fi
+    fi
+done
+poll_sync=/sys/kernel/debug/bluetooth/hci0/force_poll_sync
+if [[ -e "$poll_sync" ]]; then
+    poll_val="$(cat "$poll_sync" 2>/dev/null || true)"
+    if [[ "$poll_val" == N ]]; then
+        ok "btusb force_poll_sync=N (no 1 ms ACL batching)"
+    else
+        warn "btusb force_poll_sync=$poll_val (expected N; reboot or power-cycle hci0)"
+    fi
+fi
+if systemctl is-enabled koon-bt-poll-sync.service >/dev/null 2>&1; then
+    ok "koon-bt-poll-sync.service enabled"
+else
+    warn "koon-bt-poll-sync.service not enabled (run scripts/apply-host-tuning.sh)"
+fi
+if grep -q '^FastConnectable = true$' /etc/bluetooth/main.conf 2>/dev/null; then
+    ok "BlueZ FastConnectable=true configured"
+else
+    warn "BlueZ FastConnectable=true not configured (run scripts/apply-host-tuning.sh)"
+fi
+if [[ "$(id -u)" -eq 0 ]] && command -v btmgmt >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then
+    if btmgmt --index 0 info 2>/dev/null | grep -q 'current settings:.*fast-connectable'; then
+        ok "BlueZ fast-connectable active"
+    else
+        warn "BlueZ fast-connectable not active (restart bluetooth.service or run scripts/apply-host-tuning.sh)"
+    fi
 fi
 hp_sensor=""
 for h in /sys/class/hwmon/hwmon*; do

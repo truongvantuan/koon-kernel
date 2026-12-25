@@ -16,6 +16,14 @@ install_config() {
     rm -f "$tmp"
 }
 
+install_exec() {
+    local target=$1 tmp
+    tmp="$(mktemp)"
+    cat >"$tmp"
+    install -D -m 0755 "$tmp" "$target"
+    rm -f "$tmp"
+}
+
 # AC-powered mini PC: keep the HDA codec powered to avoid runtime-suspend
 # first-play latency and codec pop/click artifacts with PipeWire/ALSA.
 install_config /etc/modprobe.d/99-koon-audio.conf <<'EOF'
@@ -54,6 +62,74 @@ install_config /etc/modprobe.d/99-koon-bluetooth.conf <<'EOF'
 options btusb enable_autosuspend=0
 EOF
 log "Wrote /etc/modprobe.d/99-koon-bluetooth.conf"
+
+# BlueZ Fast Connectable: increase page-scan duty cycle so paired BR/EDR
+# devices (e.g. the FC750RBT keyboard) reconnect faster. AC desktop, so the
+# documented higher idle power is acceptable.
+bluetooth_conf=/etc/bluetooth/main.conf
+if [[ -f "$bluetooth_conf" ]]; then
+    if grep -q '^FastConnectable = true$' "$bluetooth_conf"; then
+        log "BlueZ FastConnectable already enabled in $bluetooth_conf"
+    elif grep -q '^#FastConnectable = false$' "$bluetooth_conf"; then
+        sed -i 's/^#FastConnectable = false$/FastConnectable = true/' "$bluetooth_conf"
+        log "Enabled BlueZ FastConnectable in $bluetooth_conf"
+    else
+        log "WARNING: could not find the expected FastConnectable line in $bluetooth_conf"
+    fi
+fi
+
+# Linux 7.4 defaults CONFIG_BT_HCIBTUSB_POLL_SYNC=y. On legacy-protocol
+# controllers such as the Intel 8265 BT (8087:0a2b, full-speed 1 ms interrupt
+# endpoint) that queues bulk ACL data for a full USB interrupt interval before
+# delivering it to HCI, adding up to 1 ms to HID/A2DP/RFCOMM ACL RX. The
+# debugfs override only accepts writes while hci0 is down, so apply it before
+# bluetooth.service starts and also live when the adapter is already powered.
+install_exec /usr/local/libexec/koon-bt-poll-sync.sh <<'EOF'
+#!/bin/sh
+# Disable btusb poll_sync ACL batching for the Intel 8265 combo radio.
+# Kernel debugfs only allows changing force_poll_sync while hci0 is down.
+set -u
+path=/sys/kernel/debug/bluetooth/hci0/force_poll_sync
+i=0
+while [ ! -e "$path" ] && [ "$i" -lt 50 ]; do
+    sleep 0.1
+    i=$((i + 1))
+done
+if [ ! -e "$path" ]; then
+    logger -t koon-bt-poll-sync "hci0 force_poll_sync node not found; skipping" 2>/dev/null || true
+    exit 0
+fi
+if [ "$(cat "$path" 2>/dev/null || true)" = "N" ]; then
+    exit 0
+fi
+if printf 'N\n' >"$path" 2>/dev/null && [ "$(cat "$path" 2>/dev/null || true)" = "N" ]; then
+    logger -t koon-bt-poll-sync "disabled btusb poll_sync (removes 1 ms ACL batching)" 2>/dev/null || true
+    exit 0
+fi
+logger -t koon-bt-poll-sync "hci0 already powered; could not change force_poll_sync" 2>/dev/null || true
+exit 0
+EOF
+log "Wrote /usr/local/libexec/koon-bt-poll-sync.sh"
+
+install_config /etc/systemd/system/koon-bt-poll-sync.service <<'EOF'
+[Unit]
+Description=Disable btusb poll_sync ACL batching for low-latency Bluetooth
+After=sys-kernel-debug.mount
+Before=bluetooth.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh /usr/local/libexec/koon-bt-poll-sync.sh
+
+[Install]
+WantedBy=bluetooth.service
+EOF
+log "Wrote /etc/systemd/system/koon-bt-poll-sync.service"
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload
+    systemctl enable koon-bt-poll-sync.service >/dev/null 2>&1 || true
+fi
 
 # Silence harmless udev warnings for USB interfaces that do not expose
 # power/wakeup; only write the attribute when it exists and is enabled.
@@ -225,6 +301,21 @@ for dev in /sys/bus/usb/devices/*; do
     fi
 done
 log "Live btusb enable_autosuspend=$(cat /sys/module/btusb/parameters/enable_autosuspend 2>/dev/null || echo n/a)"
+
+poll_sync=/sys/kernel/debug/bluetooth/hci0/force_poll_sync
+if [[ -e "$poll_sync" ]]; then
+    if [[ "$(cat "$poll_sync" 2>/dev/null || true)" == N ]]; then
+        log "Live btusb force_poll_sync=N"
+    elif printf 'N\n' >"$poll_sync" 2>/dev/null; then
+        log "Live btusb force_poll_sync=$(cat "$poll_sync" 2>/dev/null || echo n/a)"
+    else
+        log "WARNING: hci0 is powered; force_poll_sync will be disabled by koon-bt-poll-sync.service on next boot"
+    fi
+fi
+if command -v btmgmt >/dev/null 2>&1 && bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then
+    btmgmt --index 0 fast-conn on >/dev/null 2>&1 || true
+    log "Live Bluetooth settings: $(btmgmt --index 0 info 2>/dev/null | awk -F': ' '/current settings/ {print $2}' || echo n/a)"
+fi
 
 if command -v iw >/dev/null 2>&1; then
     for iface in $(iw dev 2>/dev/null | awk '$1 == "Interface" {print $2}'); do
