@@ -31,6 +31,18 @@ if [[ "$kernel" == *koon* ]]; then ok "running Koon kernel $kernel"; else warn "
 [[ -r "$cfg" ]] || bad "missing $cfg"
 
 check_cmdline threadirqs
+if grep -q -- 'nvme.quirks=025e:f1ab:dmapool_align_512' /proc/cmdline; then
+    ok "NVMe P41 Plus dmapool_align_512 quirk active on kernel cmdline"
+elif [[ -r /etc/kernel/cmdline ]] && grep -q -- 'nvme.quirks=025e:f1ab:dmapool_align_512' /etc/kernel/cmdline; then
+    warn "NVMe P41 Plus quirk configured in /etc/kernel/cmdline; reboot required to activate"
+else
+    warn "NVMe P41 Plus quirk missing from /proc/cmdline and /etc/kernel/cmdline"
+fi
+if [[ -r /sys/module/nvme/parameters/quirks ]] && grep -q -- '025e:f1ab:dmapool_align_512' /sys/module/nvme/parameters/quirks; then
+    ok "NVMe module quirk parameter active"
+else
+    warn "NVMe module quirk parameter not active yet (reboot required after adding nvme.quirks=025e:f1ab:dmapool_align_512)"
+fi
 for line in \
     'CONFIG_DEBUG_INFO_BTF=y' \
     'CONFIG_SCHED_CLASS_EXT=y' \

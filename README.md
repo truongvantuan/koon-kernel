@@ -29,6 +29,7 @@ release tag by default, for example `7.3.9-300.koon.hp.fc45`.
 | Optional O3 | `KOON_O3=1` | Linux-tkg O3 compiler patch, opt-in (not compatible with `znver2` + sched_ext BTF on GCC 16) |
 | ryzen_smu local hardening | [patches/ryzen_smu/](patches/ryzen_smu) | Renoir PM-table safety, bounded SMU timeouts, batched SMN locking, clean probe/remove |
 | Zen kernel backports | [patches/zen-kernel/](patches/zen-kernel) | Swap/zswap correctness fixes, zram R/W stream redesign, ftrace module-enable speedup, selectable BBRv3 |
+| NVMe Solidigm P41 Plus quirk | [patches/nvme/](patches/nvme) | Adds `NVME_QUIRK_DMAPOOL_ALIGN_512` for `025e:f1ab` to stop AMD-Vi `IO_PAGE_FAULT` events on Linux 7.4 |
 
 The Linux-tkg derived patches live in
 [patches/linux-tkg/](patches/linux-tkg); they are kept per kernel series because
@@ -307,6 +308,13 @@ separate from the stable 7.3 build:
 - Zen kernel backports: `patches/zen-kernel/7.4/` (swap/zswap fixes, ftrace
   module-enable binary search, zram-zcomp v7, selectable BBRv3; see
   [patches/zen-kernel/README.md](patches/zen-kernel/README.md))
+- Local NVMe fix: `patches/nvme/7.4/` adds the missing
+  `NVME_QUIRK_DMAPOOL_ALIGN_512` entry for the Solidigm P41 Plus
+  (`025e:f1ab`) to eliminate AMD-Vi `IO_PAGE_FAULT` events; current `.74e`
+  boots also use `nvme.quirks=025e:f1ab:dmapool_align_512` in the UKI boot
+  cmdline until rebuilt. See
+  [patches/nvme/README.md](patches/nvme/README.md) and
+  [docs/nvme-p41-plus-quirk-fix-2026-12-25.md](docs/nvme-p41-plus-quirk-fix-2026-12-25.md).
 
 ```sh
 # SRPM only

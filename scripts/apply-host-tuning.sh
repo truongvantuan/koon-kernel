@@ -99,6 +99,33 @@ if [[ -e /etc/modprobe.d/99-amdgpu-overdrive.conf ]]; then
     log "Removed stale /etc/modprobe.d/99-amdgpu-overdrive.conf"
 fi
 
+# Solidigm P41 Plus (025e:f1ab) on Linux 7.4 needs the dmapool_align_512
+# quirk to avoid AMD-Vi IO_PAGE_FAULT/data-integrity issues. New kernels built
+# with patches/nvme/7.4 apply the quirk in nvme_id_table; add the equivalent
+# module parameter to the persistent kernel cmdline until then. Existing UEFI
+# UKI boot entries carry their own load options and must be updated as well.
+nvme_quirk='nvme.quirks=025e:f1ab:dmapool_align_512'
+cmdline=/etc/kernel/cmdline
+if [[ -f "$cmdline" ]] && ! grep -q -- "$nvme_quirk" "$cmdline"; then
+    cp -a "$cmdline" "$cmdline.koon.bak"
+    python3 - "$cmdline" "$nvme_quirk" <<'PY'
+import sys
+path, quirk = sys.argv[1], sys.argv[2]
+lines = open(path).read().splitlines()
+for i in range(len(lines) - 1, -1, -1):
+    if lines[i].strip() and not lines[i].lstrip().startswith('#'):
+        lines[i] = lines[i].rstrip() + ' ' + quirk
+        break
+else:
+    lines.append(quirk)
+with open(path, 'w') as fh:
+    fh.write('\n'.join(lines) + '\n')
+PY
+    log "Added $nvme_quirk to $cmdline (also update UEFI UKI load options and reboot)"
+else
+    log "NVMe P41 Plus cmdline quirk already present or $cmdline missing"
+fi
+
 # Runtime tuning inspired by Linux-tkg/Zenify:
 # - Keep VFS caches longer on this 30 GiB machine.
 # - Reserve 2% of each RT period for non-RT work with threaded IRQs/audio.

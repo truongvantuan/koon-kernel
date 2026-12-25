@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kōon local <tvtuan@localhost>
+Date: Fri, 25 Dec 2026 12:00:00 +0700
+Subject: [PATCH] nvme-pci: add dmapool_align_512 quirk for Solidigm P41 Plus
+
+The DRAM-less Solidigm P41 Plus controller (025e:f1ab) fetches PRP lists in
+512-byte strides and over-reads 256-byte-aligned dmapool descriptors. With an
+IOMMU enabled this surfaces as AMD-Vi IO_PAGE_FAULT events and risks data
+corruption.
+
+Add it to nvme_id_table with NVME_QUIRK_DMAPOOL_ALIGN_512, matching the other
+known DRAM-less/HMB drives already covered by Linux 7.4.0.
+---
+ drivers/nvme/host/pci.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/nvme/host/pci.c b/drivers/nvme/host/pci.c
+index f58fe6e..1507d93 100644
+--- a/drivers/nvme/host/pci.c
++++ b/drivers/nvme/host/pci.c
+@@ -4489,6 +4489,8 @@ static const struct pci_device_id nvme_id_table[] = {
+ 		.driver_data = NVME_QUIRK_DISABLE_WRITE_ZEROES, },
+ 	{ PCI_DEVICE(0x1cc4, 0x6b04),   /* UMIS AM6B0 */
+ 		.driver_data = NVME_QUIRK_DMAPOOL_ALIGN_512, },
++	{ PCI_DEVICE(0x025e, 0xf1ab),   /* Solidigm P41 Plus */
++		.driver_data = NVME_QUIRK_DMAPOOL_ALIGN_512, },
+ 	{ PCI_DEVICE(0x2646, 0x2262),   /* KINGSTON SKC2000 NVMe SSD */
+ 		.driver_data = NVME_QUIRK_NO_DEEPEST_PS, },
+ 	{ PCI_DEVICE(0x2646, 0x2263),   /* KINGSTON A2000 NVMe SSD  */

@@ -291,11 +291,33 @@ if [[ -d "$ZEN_PATCH_DIR" ]]; then
     shopt -u nullglob
 fi
 
+if ((${#ZEN_PATCHES[@]})); then
+    log "Zen kernel patches ($kver): ${ZEN_PATCHES[*]}"
+fi
+
+# Local NVMe fixes selected for this series, documented in
+# patches/nvme/README.md.
+NVME_PATCH_DIR="$REPO_ROOT/patches/nvme/$kver"
+NVME_PATCHES=()
+if [[ -d "$NVME_PATCH_DIR" ]]; then
+    shopt -s nullglob
+    for patch in "$NVME_PATCH_DIR"/*.patch; do
+        name="$(basename "$patch")"
+        NVME_PATCHES+=("$name")
+        EXTRA_PATCHES+=("$name")
+        cp "$patch" .
+    done
+    shopt -u nullglob
+fi
+
 if ((${#EXTRA_PATCHES[@]})); then
     log "Extra patches ($kver): ${EXTRA_PATCHES[*]}"
 fi
 if ((${#ZEN_PATCHES[@]})); then
     log "Zen kernel patches ($kver): ${ZEN_PATCHES[*]}"
+fi
+if ((${#NVME_PATCHES[@]})); then
+    log "NVMe patches ($kver): ${NVME_PATCHES[*]}"
 fi
 
 cp "$REPO_ROOT/rpm/$KMODS_SCRIPT" .
