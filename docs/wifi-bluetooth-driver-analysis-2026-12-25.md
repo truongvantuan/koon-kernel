@@ -336,7 +336,14 @@ overridden without a concrete headset/audio latency measurement.
    - `/etc/bluetooth/main.conf`: `FastConnectable = true`
    - live `btmgmt --index 0 fast-conn on` (confirmed active after service
      restart)
-4. Repository:
+4. Kernel build configuration for future custom kernels:
+   - `configs/koon-overrides.config` and
+     `configs/koon-overrides-7.4.config` now set
+     `# CONFIG_BT_HCIBTUSB_POLL_SYNC is not set`, making the low-latency
+     direct ACL path the compile-time default for btusb. The running `.74e`
+     kernel is not rebuilt/rebooted; it already has the equivalent runtime
+     `force_poll_sync=N` override via the service above.
+5. Repository:
    - `scripts/apply-host-tuning.sh`: installs/enables the poll-sync service,
      edits `main.conf` idempotently, applies live `force_poll_sync` and
      `btmgmt fast-conn on` where possible.
