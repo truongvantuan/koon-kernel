@@ -104,3 +104,12 @@ unchanged/not selected (zram-zcomp-v7 is already carried in `0006`).
    build rawhide 7.5-rc0 without a 7.5 BORE patch.
 4. Keep the current Wi-Fi/Bluetooth/display/NVMe host profile and boot order
    unchanged.
+
+## Follow-up (same day)
+
+Both 7.4 sync items were integrated into
+`patches/zen-kernel/7.4/0001-mm-zswap-drop-stale-zero-folio-entry.patch` and
+`patches/zen-kernel/7.4/0007-net-tcp-add-bbr3-congestion-control.patch`, then
+built, installed, booted, and verified as `.koon.hp.74h` with `.74g`/`.74e`
+fallbacks. See
+[kernel-74h-build-install-verification-2026-12-26.md](kernel-74h-build-install-verification-2026-12-26.md).

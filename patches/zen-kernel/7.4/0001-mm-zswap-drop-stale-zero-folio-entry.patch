@@ -101,7 +101,9 @@ Cc: <stable@vger.kernel.org>
 (cherry picked from commit f12b312ce45ede88687e31b5467b447c06e21787)
 [ steven: zswap_invalidate() takes one swap entry in v7.3.  Call it for
   each page of the folio, as swap_range_free() does. ]
-[ Kōon 7.4: use the 7.4 range API zswap_invalidate(type, offset, nr) ]
+[ Kōon 7.4: use the 7.4 range API zswap_invalidate(type, offset, nr);
+  capture the swap entry before swap_zeromap_folio_set(), synced with
+  Zen 7.4/fixes 23a5c5b630f7 ]
 Signed-off-by: Steven Barrett <steven@liquorix.net>
 ---
  mm/page_io.c | 10 ++++++++++
@@ -110,9 +112,11 @@ Signed-off-by: Steven Barrett <steven@liquorix.net>
 diff --git a/mm/page_io.c b/mm/page_io.c
 --- a/mm/page_io.c
 +++ b/mm/page_io.c
-@@ -225,6 +225,14 @@
+@@ -225,6 +225,16 @@
  	 */
  	if (is_folio_zero_filled(folio)) {
++		swp_entry_t entry = folio->swap;
++
  		swap_zeromap_folio_set(folio);
 +
 +		/*
@@ -120,7 +124,7 @@ diff --git a/mm/page_io.c b/mm/page_io.c
 +		 * again while it stayed in the swap cache. Drop the old copy,
 +		 * or zswap writeback would bring it back into the swap cache.
 +		 */
-+		zswap_invalidate(swp_type(folio->swap), swp_offset(folio->swap),
++		zswap_invalidate(swp_type(entry), swp_offset(entry),
 +				 folio_nr_pages(folio));
  		goto out_unlock;
  	}

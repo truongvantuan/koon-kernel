@@ -4,7 +4,7 @@
 # This is intentionally separate from the stable 7.3 build:
 #   config:  configs/koon-overrides-7.4.config
 #   branch:  Fedora rawhide pinned to 31d20d1 (Linux 7.4.0-59 final; rawhide moved to 7.5-rc0)
-#   buildid: .koon.hp.74g
+#   buildid: .koon.hp.74h
 #   work:    <repo>/build-7.4
 #   output:  <repo>/output-7.4
 #   rpmbuild: ~/rpmbuild-7.4
@@ -13,7 +13,7 @@
 #   FEDORA_BRANCH   dist-git branch (default: rawhide)
 #   KOON_FEDORA_COMMIT dist-git commit to build (default: 31d20d1... 7.4.0-59;
 #                    set empty to track the branch tip, currently 7.5-rc0)
-#   KOON_BUILDID    release buildid (default: .koon.hp.74g)
+#   KOON_BUILDID    release buildid (default: .koon.hp.74h)
 #   WORK_DIR        scratch directory (default: <repo>/build-7.4)
 #   OUTPUT_DIR      SRPM output directory (default: <repo>/output-7.4)
 #   RPMBUILD_TOP    rpmbuild top directory (default: ~/rpmbuild-7.4)
@@ -30,13 +30,13 @@ export FEDORA_BRANCH="${FEDORA_BRANCH:-rawhide}"
 # rawhide now carries 7.5.0-rc0; pin the last 7.4.0 final build so the 7.4
 # kernel (and BORE 7.4 patch series) stays reproducible.
 export KOON_FEDORA_COMMIT="${KOON_FEDORA_COMMIT-31d20d1a1e0ddceee8aafa6519821a9fc486b746}"
-export KOON_BUILDID="${KOON_BUILDID:-.koon.hp.74g}"
+export KOON_BUILDID="${KOON_BUILDID:-.koon.hp.74h}"
 export KOON_OVERRIDES="${KOON_OVERRIDES:-$REPO_ROOT/configs/koon-overrides-7.4.config}"
 # This experimental kernel is built for the HP Renoir machine. The stable
 # build-srpm.sh default remains generic x86-64 / O2.
 export KOON_CPU="${KOON_CPU-znver2}"
 export KOON_O3="${KOON_O3:-0}"
-# Use the stable BORE 7.0.6 patch for the rebuilt .74g test kernel; testing
+# Use the stable BORE 7.0.6 patch for the rebuilt .74h test kernel; testing
 # BORE 7.1.0r2 remains quarantined with .74f.
 export KOON_BORE_VERSION="${KOON_BORE_VERSION-7.0.6}"
 export WORK_DIR="${WORK_DIR:-$REPO_ROOT/build-7.4}"

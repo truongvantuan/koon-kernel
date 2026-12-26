@@ -1,14 +1,16 @@
 From: Oleksandr Natalenko <oleksandr@natalenko.name>
 Subject: [PATCH] net/tcp: add BBRv3 congestion control
 
-Backport of Zen kernel's BBRv3 series (7.3/bbr3: 8cf22fefe701
+Backport of Zen kernel's BBRv3 series (7.4/bbr3: 10fbba8dbfc5
 "tcp/bbr3: add BBRv3 congestion control" by Oleksandr Natalenko and
-290831ab47f6 "bbr: Fix bbr name to bbr3" by Peter Jung) to Linux 7.4.  BBR3 is selectable alongside the
-existing BBR implementation; the default congestion control remains BBR.
+0451bf49c498 "bbr: Fix bbr name to bbr3" by Peter Jung) to Linux 7.4.
+BBR3 is selectable alongside the existing BBR implementation; the default
+congestion control remains BBR.
 
 Adapted for 7.4: kept 7.4's existing tso_segs callback plumbing,
 clamp_t()/READ_ONCE() TSO sizing, BPF TCP ops flag layout,
-rcv_collapse_credit reset and ECN low-priority hook placement.
+rcv_collapse_credit reset and ECN low-priority hook placement; included
+the 7.4/bbr3 kfunc mss_now == 0 guard in bbr3_tso_segs().
 Renamed BBR3's BTF kfunc set/functions to bbr3_* / tcp_bbr3_check_kfunc_ids
 so it can coexist with built-in BBR (both define the same BTF kfunc names
 upstream, which makes resolve_btfids fail when both are enabled).
@@ -388,7 +390,7 @@ new file mode 100644
 index 0000000..0697a9c
 --- /dev/null
 +++ b/net/ipv4/tcp_bbr3.c
-@@ -0,0 +1,2418 @@
+@@ -0,0 +1,2421 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/* BBR (Bottleneck Bandwidth and RTT) congestion control
 + *
@@ -898,8 +900,11 @@ index 0000000..0697a9c
 +}
 +
 +/* Custom tcp_tso_autosize() for BBR, used at transmit time to cap skb size. */
-+__bpf_kfunc static u32 bbr3_tso_segs(struct sock *sk, unsigned int mss_now)
++__bpf_kfunc static u32 bbr3_tso_segs(struct sock *sk, u32 mss_now)
 +{
++	/* BPF callers of this kfunc may pass mss_now == 0. */
++	if (unlikely(!mss_now))
++		return sock_net(sk)->ipv4.sysctl_tcp_min_tso_segs;
 +	return bbr_tso_segs_generic(sk, mss_now, sk->sk_gso_max_size);
 +}
 +
