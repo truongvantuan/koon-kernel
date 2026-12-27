@@ -279,17 +279,17 @@ tree) provides the speedup for installable RPMs.
 
 ## Experimental Linux 7.4 build
 
-> **Stability note (2026-12-24, updated ~11:02):** `.koon.hp.74f` (BORE
-> 7.1.0r2 testing + Zen backports) was quarantined after three unclean boots,
-> with `.koon.hp.74e` default and `.koon.hp.74d` fallback. Follow-up evidence
-> now points primarily to hardware/firmware and unsafe diagnostic probing
-> rather than a proven kernel regression: two crashes directly followed raw
-> Super-I/O/EC/HMIF port probing from the parallel BIOS session; the host has
-> a known pre-OS fan-max/no-POST/ESD fault history on an engineering-sample
-> CPU + unknown-SPD DIMMs with a dead CMOS battery; and original `.74f` passed
-> pstore/NMI-armed CPU/futex, heavy zram, and 3 GB swap stress with zero kernel
-> warnings. Keep `.74f` quarantined for now; see
-> [docs/crash-investigation-2026-12-24.md](docs/crash-investigation-2026-12-24.md)
+> **Stability note (2026-12-27):** `.koon.hp.74i` is the verified default,
+> integrating **BORE 7.1.0r2 (upstream testing)** on the current 7.4/Zen
+> baseline, with `.koon.hp.74h`, `.koon.hp.74g`, and `.koon.hp.74e` retained
+> as installed fallbacks. The earlier `.koon.hp.74f` build remains removed and
+> is not reinstalled; its three pre-2026-12-24 unclean boots were investigated
+> and the balance of evidence pointed to hardware/firmware and unsafe
+> Super-I/O/EC/HMIF probing rather than a proven kernel regression. Original
+> `.74f` passed pstore/NMI-armed CPU/futex, heavy zram, and 3 GB swap stress
+> with zero kernel warnings. `.74i` boots cleanly with `/proc/bore` active;
+> see [docs/kernel-74i-build-install-verification-2026-12-27.md](docs/kernel-74i-build-install-verification-2026-12-27.md),
+> [docs/crash-investigation-2026-12-24.md](docs/crash-investigation-2026-12-24.md),
 > and [docs/bios-config-2026-12-24.md](docs/bios-config-2026-12-24.md).
 
 Fedora rawhide carried **Linux 7.4.0 final** (`kernel-7.4.0-59`, commit
@@ -301,18 +301,18 @@ separate from the stable 7.3 build:
 - Config overrides: `configs/koon-overrides-7.4.config`
 - SRPM/work directories: `output-7.4/`, `build-7.4/`
 - Binary rpmbuild top: `~/rpmbuild-7.4`
-- Package buildid: `.koon.hp.74f` (experimental; **quarantined/unstable**)
-- Stable installed rollback: `.koon.hp.74e` (default UEFI boot) / `.koon.hp.74d` (fallback)
-- BORE: **7.1.0r2** (upstream testing patch, selected with `KOON_BORE_VERSION=7.1.0r2`; `.74f` quarantined pending soak)
+- Package buildid: `.koon.hp.74i` (experimental, verified default)
+- Installed rollbacks: `.koon.hp.74h` / `.koon.hp.74g` / `.koon.hp.74e` (UEFI fallback order after `.74i`)
+- BORE: **7.1.0r2** (upstream testing patch, default `KOON_BORE_VERSION=7.1.0r2`; `/proc/bore` and borestat available)
 - Linux-tkg sources: selected patches verified against commit `6f2a3d7`
 - Zen kernel backports: `patches/zen-kernel/7.4/` (swap/zswap fixes, ftrace
   module-enable binary search, zram-zcomp v7, selectable BBRv3; see
   [patches/zen-kernel/README.md](patches/zen-kernel/README.md))
 - Local NVMe fix: `patches/nvme/7.4/` adds the missing
   `NVME_QUIRK_DMAPOOL_ALIGN_512` entry for the Solidigm P41 Plus
-  (`025e:f1ab`) to eliminate AMD-Vi `IO_PAGE_FAULT` events; current `.74e`
-  boots also use `nvme.quirks=025e:f1ab:dmapool_align_512` in the UKI boot
-  cmdline until rebuilt. See
+  (`025e:f1ab`) to eliminate AMD-Vi `IO_PAGE_FAULT` events; installed 7.4
+  UKIs also carry `nvme.quirks=025e:f1ab:dmapool_align_512` in the boot
+  cmdline. See
   [patches/nvme/README.md](patches/nvme/README.md) and
   [docs/nvme-p41-plus-quirk-fix-2026-12-25.md](docs/nvme-p41-plus-quirk-fix-2026-12-25.md).
 

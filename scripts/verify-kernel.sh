@@ -242,9 +242,16 @@ fi
 
 # Display/monitor profile (HP EliteDesk 405 G6 + HKC MG27S9Q on DP-2).
 drm_dbg=/sys/kernel/debug/dri/0000:06:00.0
-if [[ -r /sys/class/drm/card1-DP-2/status ]]; then
-    dp_status="$(cat /sys/class/drm/card1-DP-2/status 2>/dev/null || true)"
-    if [[ "$dp_status" == connected ]]; then ok "Display DP-2 connected"; else warn "Display DP-2 status=$dp_status"; fi
+dp_status=""
+for dp in /sys/class/drm/card[0-9]*-DP-2; do
+    [[ -r "$dp/status" ]] || continue
+    dp_status="$(cat "$dp/status" 2>/dev/null || true)"
+    [[ "$dp_status" == connected ]] && break
+done
+if [[ "$dp_status" == connected ]]; then
+    ok "Display DP-2 connected"
+elif [[ -n "$dp_status" ]]; then
+    warn "Display DP-2 status=$dp_status"
 fi
 if [[ -r "$drm_dbg/DP-2/vrr_range" ]] \
     && grep -q 'Min: 48' "$drm_dbg/DP-2/vrr_range" 2>/dev/null \
