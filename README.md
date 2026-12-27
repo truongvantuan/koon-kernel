@@ -288,7 +288,11 @@ tree) provides the speedup for installable RPMs.
 > Super-I/O/EC/HMIF probing rather than a proven kernel regression. Original
 > `.74f` passed pstore/NMI-armed CPU/futex, heavy zram, and 3 GB swap stress
 > with zero kernel warnings. `.74i` boots cleanly with `/proc/bore` active;
-> see [docs/kernel-74i-build-install-verification-2026-12-27.md](docs/kernel-74i-build-install-verification-2026-12-27.md),
+> the full `.74i` stress battery (max-all mixed load, 20 stress-ng classes,
+> Btrfs scrub, NVMe self-test) also passed with BORE active and no Oops,
+> panic, MCE/thermal trip, lockup, or storage error; see
+> [docs/kernel-74i-build-install-verification-2026-12-27.md](docs/kernel-74i-build-install-verification-2026-12-27.md),
+> [docs/stress-test-2026-12-27.md](docs/stress-test-2026-12-27.md),
 > [docs/crash-investigation-2026-12-24.md](docs/crash-investigation-2026-12-24.md),
 > and [docs/bios-config-2026-12-24.md](docs/bios-config-2026-12-24.md).
 

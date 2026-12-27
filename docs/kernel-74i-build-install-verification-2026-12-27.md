@@ -117,6 +117,19 @@ Pre-install backup of boot metadata and previous configs:
   `/proc/bore` remained readable and `kernel.sched_bore=1`.
 - Log: `/home/tvtuan/kernel-dev/zen-audit/verify-74i-extra.log`.
 
+## Full post-boot stress suite
+
+The same stress battery run on `.koon.hp.74e` on 2026-12-24 was repeated on
+`.74i` later the same day (20:35–20:58): max-all mixed load inside a
+cgroup with temporary SP5100 hardware watchdog, all 20 stress-ng classes,
+Btrfs scrub (167.91 GiB, no errors), and NVMe short self-test (passed at
+POH `0x1b3c`). Result: no Oops/panic/MCE/thermal trip/lockup/RCU stall,
+SMART counters unchanged, BORE stayed active (`sched_bore=1`, `/proc/bore`
+readable), and all three class-suite contention failures (`spawn` ×2,
+`readpages`) passed in isolated reruns. One non-fatal NOHZ idle-tick
+`pr_warn` occurred once during the OS class. Full details and logs:
+[docs/stress-test-2026-12-27.md](stress-test-2026-12-27.md).
+
 ## Expected noise / notes
 
 - Existing firmware/driver noise remains: HP ACPI/WMI/`hp_bioscfg` errors,
