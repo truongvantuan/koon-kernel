@@ -57,3 +57,14 @@ or boot entry was changed.
    `KOON_O3=0`, and existing boot cmdline unchanged.
 4. Keep the current Wi-Fi/Bluetooth/display/NVMe host profile and boot order
    unchanged.
+
+## Follow-up (same day, 16:42 +07:00)
+
+A second metadata check found no new commits or tags in `koon-kernel`, Linux
+kernel.org, Fedora (`rawhide`/`f45`), BORE, Zen 7.4 branches, CachyOS
+kernel-patches, Linux-tkg, or `ryzen_smu`. Kōon OS advanced from
+`c38c2b30bd9e` to `a8fa42e2ea92` (5 commits, PRs #51/#52): dock auto-hide
+overlap, GRUB/Plymouth theme transition, and firstboot skipping tty1 setup when
+an account already exists. These are userland/shell/theme changes only;
+`files/scripts/koon-kernel.sh` remains byte-identical at `5833b06a8b33`.
+**Still no rebuild or boot change is warranted.**
