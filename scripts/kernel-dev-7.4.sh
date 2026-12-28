@@ -24,13 +24,14 @@
 #   KOON_CCACHE    0 to disable ccache (default: auto)
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/lib/koon-common.sh"
+
 DEV_DIR="${KOON_DEV_DIR:-$HOME/kernel-dev/7.4}"
 TREE="$DEV_DIR/linux"
 BORE_PATCH_SAVED="$DEV_DIR/bore.patch"
 JOBS="${JOBS:-$(nproc)}"
-
-log() { printf '==> %s\n' "$*" >&2; }
-die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || die "JOBS must be a positive integer, got '$JOBS'"
 
@@ -61,23 +62,7 @@ fi
 
 export PATH="/usr/bin:/usr/sbin:/bin:/sbin:$PATH"
 if [[ "${KOON_CCACHE:-auto}" != 0 ]]; then
-    ccache_wrapper_dir=""
-    for dir in /usr/lib64/ccache /usr/lib/ccache; do
-        if [[ -x "$dir/gcc" ]]; then
-            ccache_wrapper_dir="$dir"
-            break
-        fi
-    done
-    if command -v ccache >/dev/null && [[ -n "$ccache_wrapper_dir" ]]; then
-        export CCACHE_DIR="${KOON_CCACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/koon-kernel/ccache}"
-        export CCACHE_MAXSIZE="${KOON_CCACHE_MAXSIZE:-30G}"
-        export CCACHE_COMPRESS="${CCACHE_COMPRESS:-1}"
-        export CCACHE_NOHASHDIR="${CCACHE_NOHASHDIR:-1}"
-        export CCACHE_SLOPPINESS="${CCACHE_SLOPPINESS:-include_file_mtime,include_file_ctime}"
-        mkdir -p "$CCACHE_DIR"
-        PATH="$ccache_wrapper_dir:$PATH"
-        export PATH
-    fi
+    setup_ccache auto || true
 fi
 
 tree_git_apply() {

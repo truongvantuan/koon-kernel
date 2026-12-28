@@ -25,6 +25,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck disable=SC1091
+source "$REPO_ROOT/scripts/lib/koon-common.sh"
 
 export FEDORA_BRANCH="${FEDORA_BRANCH:-rawhide}"
 # rawhide now carries 7.5.0-rc0; pin the last 7.4.0 final build so the 7.4
@@ -43,9 +45,6 @@ export WORK_DIR="${WORK_DIR:-$REPO_ROOT/build-7.4}"
 export OUTPUT_DIR="${OUTPUT_DIR:-$REPO_ROOT/output-7.4}"
 RPMBUILD_TOP="${RPMBUILD_TOP:-$HOME/rpmbuild-7.4}"
 JOBS="${JOBS:-$(nproc)}"
-
-log() { printf '==> %s\n' "$*" >&2; }
-die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 [[ -s "$KOON_OVERRIDES" ]] || die "missing 7.4 config: $KOON_OVERRIDES"
 [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || die "JOBS must be a positive integer, got '$JOBS'"

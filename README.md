@@ -294,6 +294,7 @@ tree) provides the speedup for installable RPMs.
 > [docs/kernel-74i-build-install-verification-2026-12-27.md](docs/kernel-74i-build-install-verification-2026-12-27.md),
 > [docs/stress-test-2026-12-27.md](docs/stress-test-2026-12-27.md),
 > [docs/kernel-74i-adjustments-review-2026-12-28.md](docs/kernel-74i-adjustments-review-2026-12-28.md),
+> [docs/optimization-refactor-backlog-2026-12-28.md](docs/optimization-refactor-backlog-2026-12-28.md),
 > [docs/crash-investigation-2026-12-24.md](docs/crash-investigation-2026-12-24.md),
 > and [docs/bios-config-2026-12-24.md](docs/bios-config-2026-12-24.md).
 

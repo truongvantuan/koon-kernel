@@ -20,12 +20,11 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck disable=SC1091
+source "$REPO_ROOT/scripts/lib/koon-common.sh"
 RPMBUILD_TOP="${RPMBUILD_TOP:-$HOME/rpmbuild}"
 JOBS="${JOBS:-$(nproc)}"
 CCACHE_MODE="${KOON_CCACHE:-auto}"
-
-log() { printf '==> %s\n' "$*" >&2; }
-die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || die "JOBS must be a positive integer, got '$JOBS'"
 case "$CCACHE_MODE" in
@@ -44,29 +43,7 @@ done
 # ccache in masquerade mode: prepend Fedora's wrapper directory so the kernel
 # Makefile's hardcoded 'gcc' resolves through ccache without editing the spec.
 ccache_enabled=0
-ccache_wrapper_dir=""
-for dir in /usr/lib64/ccache /usr/lib/ccache; do
-    if [[ -x "$dir/gcc" ]]; then
-        ccache_wrapper_dir="$dir"
-        break
-    fi
-done
-if [[ "$CCACHE_MODE" == 1 ]] \
-    && { ! command -v ccache >/dev/null || [[ -z "$ccache_wrapper_dir" ]]; }; then
-    die "KOON_CCACHE=1 but ccache is not installed (sudo dnf install ccache)"
-fi
-if [[ "$CCACHE_MODE" != 0 ]] && command -v ccache >/dev/null \
-    && [[ -n "$ccache_wrapper_dir" ]]; then
-    export CCACHE_DIR="${KOON_CCACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/koon-kernel/ccache}"
-    export CCACHE_MAXSIZE="${KOON_CCACHE_MAXSIZE:-30G}"
-    export CCACHE_COMPRESS="${CCACHE_COMPRESS:-1}"
-    # Build-id/source path changes on every update; ignore CWD/debug comp_dir
-    # so unchanged objects still hit the cache across rebuilds.
-    export CCACHE_NOHASHDIR="${CCACHE_NOHASHDIR:-1}"
-    export CCACHE_SLOPPINESS="${CCACHE_SLOPPINESS:-include_file_mtime,include_file_ctime}"
-    mkdir -p "$CCACHE_DIR"
-    PATH="$ccache_wrapper_dir:$PATH"
-    export PATH
+if setup_ccache "$CCACHE_MODE"; then
     ccache_enabled=1
     log "ccache enabled: $CCACHE_DIR (max $CCACHE_MAXSIZE)"
     ccache -s >&2 || true

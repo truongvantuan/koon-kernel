@@ -241,61 +241,73 @@ if [[ -n "$gpu_dev" ]]; then
 fi
 
 # Display/monitor profile (HP EliteDesk 405 G6 + HKC MG27S9Q on DP-2).
-drm_dbg=/sys/kernel/debug/dri/0000:06:00.0
+dp_connected=0
 dp_status=""
+dp_dpms=""
+drm_dbg=""
 for dp in /sys/class/drm/card[0-9]*-DP-2; do
-    [[ -r "$dp/status" ]] || continue
+    [[ -e "$dp/status" ]] || continue
     dp_status="$(cat "$dp/status" 2>/dev/null || true)"
-    [[ "$dp_status" == connected ]] && break
+    dp_dpms="$(cat "$dp/dpms" 2>/dev/null || true)"
+    if [[ -e "$dp/device" ]]; then
+        bdf="$(basename "$(readlink -f "$dp/device")")"
+        [[ -n "$bdf" ]] && drm_dbg="/sys/kernel/debug/dri/$bdf"
+    fi
+    [[ "$dp_status" == connected ]] && { dp_connected=1; break; }
 done
-if [[ "$dp_status" == connected ]]; then
+if ((dp_connected)); then
     ok "Display DP-2 connected"
+    if [[ -r "$drm_dbg/DP-2/vrr_range" ]] \
+        && grep -q 'Min: 48' "$drm_dbg/DP-2/vrr_range" 2>/dev/null \
+        && grep -q 'Max: 144' "$drm_dbg/DP-2/vrr_range" 2>/dev/null; then
+        ok "Display adaptive-sync range 48-144 Hz"
+    else
+        warn "Display VRR range not readable or unexpected"
+    fi
+    if [[ -r "$drm_dbg/DP-2/output_bpc" ]] && grep -q 'Maximum: 8' "$drm_dbg/DP-2/output_bpc" 2>/dev/null; then
+        ok "Display sink max 8 bpc (matches EDID)"
+    else
+        warn "Display output bpc capability not verified"
+    fi
+    if [[ -r "$drm_dbg/DP-2/link_settings" ]] && grep -q 'Current:  4  0x14' "$drm_dbg/DP-2/link_settings" 2>/dev/null; then
+        ok "Display DP link 4 lanes HBR2 (0x14)"
+    else
+        warn "Display DP link settings not verified"
+    fi
+    if [[ -r "$drm_dbg/crtc-0/amdgpu_current_bpc" ]] && grep -q 'Current: 8' "$drm_dbg/crtc-0/amdgpu_current_bpc" 2>/dev/null; then
+        ok "Display active output 8 bpc"
+    else
+        warn "Display active bpc not verified"
+    fi
+    if [[ -r "$drm_dbg/crtc-0/amdgpu_current_colorspace" ]] && grep -q 'sRGB' "$drm_dbg/crtc-0/amdgpu_current_colorspace" 2>/dev/null; then
+        ok "Display active colorspace sRGB"
+    else
+        warn "Display colorspace not verified"
+    fi
+    if [[ -r "$drm_dbg/state" ]] && grep -q 'mode: "2560x1440": 144 575020' "$drm_dbg/state" 2>/dev/null; then
+        ok "Display active mode 2560x1440@144 (575.02 MHz pixel clock)"
+    else
+        warn "Display active mode not verified"
+    fi
+    if [[ -r "$drm_dbg/framebuffer" ]] && grep -q 'modifier=0x200000440517901' "$drm_dbg/framebuffer" 2>/dev/null; then
+        ok "Display primary scanout uses tiled+DCC explicit modifier"
+    else
+        warn "Display DCC/modifier scanout not verified"
+    fi
+elif [[ "$dp_dpms" == Off || "$dp_dpms" == Off* ]]; then
+    ok "Display DP-2 idle (DPMS off; active-mode checks skipped)"
 elif [[ -n "$dp_status" ]]; then
     warn "Display DP-2 status=$dp_status"
 fi
-if [[ -r "$drm_dbg/DP-2/vrr_range" ]] \
-    && grep -q 'Min: 48' "$drm_dbg/DP-2/vrr_range" 2>/dev/null \
-    && grep -q 'Max: 144' "$drm_dbg/DP-2/vrr_range" 2>/dev/null; then
-    ok "Display adaptive-sync range 48-144 Hz"
-else
-    warn "Display VRR range not readable or unexpected"
-fi
-if [[ -r "$drm_dbg/DP-2/output_bpc" ]] && grep -q 'Maximum: 8' "$drm_dbg/DP-2/output_bpc" 2>/dev/null; then
-    ok "Display sink max 8 bpc (matches EDID)"
-else
-    warn "Display output bpc capability not verified"
-fi
-if [[ -r "$drm_dbg/DP-2/link_settings" ]] && grep -q 'Current:  4  0x14' "$drm_dbg/DP-2/link_settings" 2>/dev/null; then
-    ok "Display DP link 4 lanes HBR2 (0x14)"
-else
-    warn "Display DP link settings not verified"
-fi
-if [[ -r "$drm_dbg/crtc-0/amdgpu_current_bpc" ]] && grep -q 'Current: 8' "$drm_dbg/crtc-0/amdgpu_current_bpc" 2>/dev/null; then
-    ok "Display active output 8 bpc"
-else
-    warn "Display active bpc not verified"
-fi
-if [[ -r "$drm_dbg/crtc-0/amdgpu_current_colorspace" ]] && grep -q 'sRGB' "$drm_dbg/crtc-0/amdgpu_current_colorspace" 2>/dev/null; then
-    ok "Display active colorspace sRGB"
-else
-    warn "Display colorspace not verified"
-fi
-if [[ -r "$drm_dbg/state" ]] && grep -q 'mode: "2560x1440": 144 575020' "$drm_dbg/state" 2>/dev/null; then
-    ok "Display active mode 2560x1440@144 (575.02 MHz pixel clock)"
-else
-    warn "Display active mode not verified"
-fi
-if [[ -r "$drm_dbg/framebuffer" ]] && grep -q 'modifier=0x200000440517901' "$drm_dbg/framebuffer" 2>/dev/null; then
-    ok "Display primary scanout uses tiled+DCC explicit modifier"
-else
-    warn "Display DCC/modifier scanout not verified"
-fi
-display_home=/home/tvtuan
+display_home="${HOME:-}"
 if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != root ]]; then
     _home="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6 || true)"
     [[ -n "$_home" ]] && display_home="$_home"
 fi
-if [[ -r "$display_home/.config/monitors.xml" ]]; then
+if [[ -z "$display_home" ]]; then
+    display_home="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6 || true)"
+fi
+if [[ -n "$display_home" && -r "$display_home/.config/monitors.xml" ]]; then
     if grep -q '<width>2560</width>' "$display_home/.config/monitors.xml" \
         && grep -q '<height>1440</height>' "$display_home/.config/monitors.xml" \
         && grep -q '<rate>144.000</rate>' "$display_home/.config/monitors.xml" \
@@ -367,11 +379,22 @@ done
 
 if vainfo 2>/dev/null | grep -q 'Driver version'; then ok "VA-API works"; else bad "VA-API check failed"; fi
 if aplay -l 2>/dev/null | grep -q 'ALC897 Analog'; then ok "ALC897 analog audio present"; else bad "ALC897 audio missing"; fi
-if iw dev 2>/dev/null | grep -qw wlp3s0; then ok "Wi-Fi interface present"; else bad "Wi-Fi interface missing"; fi
-if iw dev wlp3s0 link 2>/dev/null | grep -q '^Connected'; then ok "Wi-Fi connected"; else warn "Wi-Fi not connected"; fi
+wifi_ifaces="$(iw dev 2>/dev/null | awk '$1 == "Interface" {print $2}')"
+if [[ -n "$wifi_ifaces" ]]; then ok "Wi-Fi interface present"; else bad "Wi-Fi interface missing"; fi
+wifi_connected=0
+for iface in $wifi_ifaces; do
+    if iw dev "$iface" link 2>/dev/null | grep -q '^Connected'; then wifi_connected=1; break; fi
+done
+if ((wifi_connected)); then ok "Wi-Fi connected"; else warn "Wi-Fi not connected"; fi
 if command -v bluetoothctl >/dev/null && bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then ok "Bluetooth powered"; else warn "Bluetooth not powered/verified"; fi
 
-if btrfs device stats / 2>/dev/null | awk -F'[.[:space:]]+' '/_errs/ && $0 !~ / 0$/ {bad=1} END{exit bad?1:0}'; then ok "Btrfs device stats clean"; else bad "Btrfs reports device errors"; fi
+btrfs_stats="$(btrfs device stats / 2>/dev/null || true)"
+btrfs_errors="$(printf '%s\n' "$btrfs_stats" | awk -F'[.[:space:]]+' '/_errs/ && $0 !~ / 0$/')"
+if [[ -z "$btrfs_errors" ]]; then
+    ok "Btrfs device stats clean"
+else
+    bad "Btrfs reports device errors: $(printf '%s' "$btrfs_errors" | tr '\n' ';' | sed 's/;*$//')"
+fi
 if zramctl 2>/dev/null | grep -q '/dev/zram0'; then ok "zram swap present"; else bad "zram swap missing"; fi
 
 if systemctl --failed --no-legend --no-pager 2>/dev/null | grep -q .; then

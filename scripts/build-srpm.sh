@@ -24,6 +24,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck disable=SC1091
+source "$REPO_ROOT/scripts/lib/koon-common.sh"
 FEDORA_BRANCH="${FEDORA_BRANCH:-f45}"
 WORK_DIR="${WORK_DIR:-$REPO_ROOT/build}"
 OUTPUT_DIR="${OUTPUT_DIR:-$REPO_ROOT/output}"
@@ -45,9 +47,6 @@ BORE_PATCH="koon-bore.patch"
 KMODS_TARBALL="koon-kmods.tar.xz"
 KMODS_SCRIPT="koon-kmods.sh"
 KERNEL_DIR="$WORK_DIR/kernel"
-
-log() { printf '==> %s\n' "$*" >&2; }
-die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 [[ "$BUILDID" =~ ^\.[A-Za-z0-9._-]+$ ]] \
     || die "invalid KOON_BUILDID '$BUILDID' (expected a dot followed by letters, digits, '.', '_' or '-')"
