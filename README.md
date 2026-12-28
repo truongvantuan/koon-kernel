@@ -21,7 +21,7 @@ release tag by default, for example `7.3.9-300.koon.hp.fc45`.
 | Threaded IRQs | `threadirqs` in `CMDLINE` | Interrupt handlers run as schedulable threads, against audio xruns |
 | MGLRU | `LRU_GEN_ENABLED` | Page reclaim that holds up better under memory pressure |
 | BBR | `DEFAULT_BBR` | Default TCP congestion control |
-| Rust | `RUST` | In-tree Rust module support |
+| Rust | `RUST` | In-tree Rust module support; disabled in the `.74j` slimming profile (no Rust drivers used on this host) |
 | zstd zram | `ZRAM_DEF_COMP_ZSTD` | zstd as the default zram compressor |
 | zstd modules | `MODULE_COMPRESS_ZSTD` | Faster module decompression and boot |
 | Low-latency patches | Linux-tkg selection | PCI PME wakeup reduction, evdev `call_rcu`, inlined `finish_task_switch` |
@@ -279,22 +279,27 @@ tree) provides the speedup for installable RPMs.
 
 ## Experimental Linux 7.4 build
 
-> **Stability note (2026-12-27):** `.koon.hp.74i` is the verified default,
+> **Stability note (2026-12-28):** `.koon.hp.74j` is the verified default,
 > integrating **BORE 7.1.0r2 (upstream testing)** on the current 7.4/Zen
-> baseline, with `.koon.hp.74h`, `.koon.hp.74g`, and `.koon.hp.74e` retained
-> as installed fallbacks. The earlier `.koon.hp.74f` build remains removed and
-> is not reinstalled; its three pre-2026-12-24 unclean boots were investigated
-> and the balance of evidence pointed to hardware/firmware and unsafe
-> Super-I/O/EC/HMIF probing rather than a proven kernel regression. Original
-> `.74f` passed pstore/NMI-armed CPU/futex, heavy zram, and 3 GB swap stress
-> with zero kernel warnings. `.74i` boots cleanly with `/proc/bore` active;
-> the full `.74i` stress battery (max-all mixed load, 20 stress-ng classes,
-> Btrfs scrub, NVMe self-test) also passed with BORE active and no Oops,
-> panic, MCE/thermal trip, lockup, or storage error; see
+> baseline with the slimming profile (`CONFIG_NR_CPUS=64`, no `MAXSMP`, KUnit
+> and Rust disabled, KFENCE compiled with sampling off). `.koon.hp.74i`,
+> `.koon.hp.74h`, and `.koon.hp.74g` are retained as installed fallbacks;
+> `.koon.hp.74e` was rotated out to free the 113 MiB UKI on the 599 MiB ESP.
+> The earlier `.koon.hp.74f` build remains removed and is not reinstalled;
+> its three pre-2026-12-24 unclean boots were investigated and the balance of
+> evidence pointed to hardware/firmware and unsafe Super-I/O/EC/HMIF probing
+> rather than a proven kernel regression. `.74j` boots cleanly with
+> `/proc/bore` active (see
+> [docs/kernel-74j-build-install-verification-2026-12-28.md](docs/kernel-74j-build-install-verification-2026-12-28.md)).
+> `.74i` remains the previous verified build; the full `.74i` stress battery
+> (max-all mixed load, 20 stress-ng classes, Btrfs scrub, NVMe self-test)
+> passed with BORE active and no Oops, panic, MCE/thermal trip, lockup, or
+> storage error; see
 > [docs/kernel-74i-build-install-verification-2026-12-27.md](docs/kernel-74i-build-install-verification-2026-12-27.md),
 > [docs/stress-test-2026-12-27.md](docs/stress-test-2026-12-27.md),
 > [docs/kernel-74i-adjustments-review-2026-12-28.md](docs/kernel-74i-adjustments-review-2026-12-28.md),
 > [docs/optimization-refactor-backlog-2026-12-28.md](docs/optimization-refactor-backlog-2026-12-28.md),
+> [docs/nvme-timeout-incident-2026-12-28.md](docs/nvme-timeout-incident-2026-12-28.md),
 > [docs/crash-investigation-2026-12-24.md](docs/crash-investigation-2026-12-24.md),
 > and [docs/bios-config-2026-12-24.md](docs/bios-config-2026-12-24.md).
 
@@ -307,8 +312,9 @@ separate from the stable 7.3 build:
 - Config overrides: `configs/koon-overrides-7.4.config`
 - SRPM/work directories: `output-7.4/`, `build-7.4/`
 - Binary rpmbuild top: `~/rpmbuild-7.4`
-- Package buildid: `.koon.hp.74i` (experimental, verified default)
-- Installed rollbacks: `.koon.hp.74h` / `.koon.hp.74g` / `.koon.hp.74e` (UEFI fallback order after `.74i`)
+- Package buildid: `.koon.hp.74j` (experimental, verified default)
+- Installed rollbacks: `.koon.hp.74i` / `.koon.hp.74h` / `.koon.hp.74g` (UEFI fallback order after `.74j`)
+- Slimming profile: `CONFIG_NR_CPUS=64` / no `MAXSMP`, KUnit and Rust disabled, `CONFIG_KFENCE_SAMPLE_INTERVAL=0`; modules-internal trimmed from 220 to 18 test modules (11 MiB to 898 KiB RPM)
 - BORE: **7.1.0r2** (upstream testing patch, default `KOON_BORE_VERSION=7.1.0r2`; `/proc/bore` and borestat available)
 - Linux-tkg sources: selected patches verified against commit `6f2a3d7`
 - Zen kernel backports: `patches/zen-kernel/7.4/` (swap/zswap fixes, ftrace

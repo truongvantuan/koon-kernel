@@ -1,18 +1,21 @@
 # Zen kernel backports for Kōon
 
-> **Stability note (2026-12-27):** `.koon.hp.74i` (these 7.4 backports synced
-> with Zen `7.4/fixes` and `7.4/bbr3`, now with BORE 7.1.0r2) is the verified
-> default kernel; `.koon.hp.74h`, `.koon.hp.74g`, and `.koon.hp.74e` remain
-> installed fallbacks. The earlier `.koon.hp.74f` build remains removed and is
-> not reinstalled; follow-up evidence for its no-trace unclean boots pointed
-> primarily to hardware/firmware and unsafe Super-I/O/EC/HMIF probes from the
-> parallel BIOS session: two crashes directly followed raw probing, the host
-> has a known pre-OS fan-max/no-POST/ESD fault on an ES CPU + unknown-SPD DIMMs
-> with a dead CMOS battery, and original `.74f` passed pstore/NMI-armed
-> CPU/futex, zstd zram randrw, and 3 GB zram swap stress with zero kernel
-> warnings. `.74i` passed the same follow-up boot/verification checks with
-> `/proc/bore` active. See
-> [docs/kernel-74i-build-install-verification-2026-12-27.md](../../docs/kernel-74i-build-install-verification-2026-12-27.md)
+> **Stability note (2026-12-28):** `.koon.hp.74j` (these 7.4 backports synced
+> with Zen `7.4/fixes` and `7.4/bbr3`, with BORE 7.1.0r2 and the slimming
+> profile) is the verified default kernel; `.koon.hp.74i`, `.koon.hp.74h`,
+> and `.koon.hp.74g` remain installed fallbacks. `.koon.hp.74e` was rotated
+> out to free its UKI from the 599 MiB ESP. The earlier `.koon.hp.74f` build
+> remains removed and is not reinstalled; follow-up evidence for its no-trace
+> unclean boots pointed primarily to hardware/firmware and unsafe
+> Super-I/O/EC/HMIF probes from the parallel BIOS session: two crashes directly
+> followed raw probing, the host has a known pre-OS fan-max/no-POST/ESD fault
+> on an ES CPU + unknown-SPD DIMMs with a dead CMOS battery, and original
+> `.74f` passed pstore/NMI-armed CPU/futex, zstd zram randrw, and 3 GB zram
+> swap stress with zero kernel warnings. `.74i` passed the same follow-up
+> boot/verification checks with `/proc/bore` active, and `.74j` boots cleanly
+> with the same BORE/backports plus the slimming config. See
+> [docs/kernel-74j-build-install-verification-2026-12-28.md](../../docs/kernel-74j-build-install-verification-2026-12-28.md),
+> [docs/kernel-74i-build-install-verification-2026-12-27.md](../../docs/kernel-74i-build-install-verification-2026-12-27.md),
 > and [docs/crash-investigation-2026-12-24.md](../../docs/crash-investigation-2026-12-24.md).
 
 Selected patches from the upstream [zen-kernel](https://github.com/zen-kernel/zen-kernel)

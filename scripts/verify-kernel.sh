@@ -250,7 +250,8 @@ for dp in /sys/class/drm/card[0-9]*-DP-2; do
     dp_status="$(cat "$dp/status" 2>/dev/null || true)"
     dp_dpms="$(cat "$dp/dpms" 2>/dev/null || true)"
     if [[ -e "$dp/device" ]]; then
-        bdf="$(basename "$(readlink -f "$dp/device")")"
+        # device -> <pci-bdf>/drm/cardN
+        bdf="$(basename "$(dirname "$(dirname "$(readlink -f "$dp/device")")")")"
         [[ -n "$bdf" ]] && drm_dbg="/sys/kernel/debug/dri/$bdf"
     fi
     [[ "$dp_status" == connected ]] && { dp_connected=1; break; }

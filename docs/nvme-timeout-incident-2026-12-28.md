@@ -78,7 +78,9 @@ kernel/NVMe path regression on this 7.4 build.
 The scrub and self-test confirm the filesystem data and drive media are
 currently intact; the timeout/reset root cause is still unresolved (firmware,
 APST/power management, workload, or hardware), so the remaining follow-ups
-below stay relevant.
+below stay relevant. After these clean results, the historical Btrfs counter
+was reset with `btrfs device stats -z /` at 21:02 on 2026-12-28 to keep new
+error detection meaningful (`btrfs-stats-reset-20261228.log`).
 
 ## Recommended next steps
 

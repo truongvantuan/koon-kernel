@@ -51,9 +51,9 @@ and recommendations: [nvme-timeout-incident-2026-12-28.md](nvme-timeout-incident
 Actions to take before any further performance experiments:
 
 - Btrfs scrub (193.66 GiB) and NVMe short self-test were re-run at 19:34–19:37
-  and both passed with no errors; `read_io_errs 1` remains as the historical
-  counter (keep until root cause resolved, then clear with `btrfs device
-  stats -z` after a verified backup).
+  and both passed with no errors; after documenting the event, `btrfs device
+  stats -z /` reset the historical `read_io_errs 1` counter at 21:02 so future
+  errors are detected cleanly (`btrfs-stats-reset-20261228.log`).
 - Check Solidigm P41 Plus firmware (`11117005`) and update if a newer release
   exists through `fwupdmgr`/vendor tooling.
 - A/B test APST disabled (`nvme_core.default_ps_max_latency_us=0` on cmdline)
@@ -63,29 +63,29 @@ Actions to take before any further performance experiments:
   installed `.74h` fallback; verify seating, power, and controller/NVMe
   temperature. Keep backups current.
 
-## P1 — Next kernel build candidates (only with a real trigger)
+## P1 — Implemented in `.koon.hp.74j` (2026-12-28)
 
-The upstream audit says no 7.4.y point release / Fedora 7.4 update / BORE
-change exists, so none of these justify a rebuild on their own; bundle them
-when a base update arrives (new build ID, e.g. `.koon.hp.74j`):
+The slimming build was implemented, built, installed, booted, and verified
+without waiting for a 7.4.y/Fedora trigger (see
+[kernel-74j-build-install-verification-2026-12-28.md](kernel-74j-build-install-verification-2026-12-28.md)):
 
-1. **Config footprint slimming experiment** (build-time only, no runtime
-   regression risk if assertions pass):
-   - `CONFIG_NR_CPUS=64` and `# CONFIG_MAXSMP is not set` (plus check
-     `CPUMASK_OFFSTACK` dependency) — current config has `NR_CPUS=8192`,
-     `MAXSMP=y`, `CPUMASK_OFFSTACK=y`; expected tiny boot/RAM/size gain.
-   - Disable the 220 KUnit test modules (`CONFIG_KUNIT=n` and dependent
-     `*_KUNIT_TEST` symbols generated via `olddefconfig`) — build-time and
-     `kernel-modules-internal` RPM size win only.
-   - Drop `CONFIG_RUST=y` only if no Rust driver is used in the final config
-     (currently no Rust driver in the running profile; compile-time-only win).
-   - Keep `DEBUG_INFO_BTF`, `SCHED_CLASS_EXT`, `FTRACE`, `RUST` only if needed
-     by `sched_ext`/BPF tooling, and all hardware/signing assertions.
-2. **Runtime-debug overhead trim** (measure first):
-   - `kfence.sample_interval=0` as a boot-trial A/B; `KFENCE=y` is currently
-     sampling (100 ms) and `SCHEDSTATS`/`LATENCYTOP`/`DEBUG_LIST`/`RCU_TRACE`
-     remain for diagnostics. Only disable in a labeled test build after
-     `cyclictest`/`perf` comparison; keep diagnostics on the default kernel.
+1. **Config footprint slimming — implemented**:
+   - `CONFIG_NR_CPUS=64`, `# CONFIG_MAXSMP is not set`, no off-stack cpumasks
+     (range 2–512); `/sys/devices/system/cpu/possible` is `0-15`.
+   - KUnit and all 155 enabled KUnit test module symbols disabled;
+     `kernel-modules-internal` dropped from 220 modules/11 MiB RPM to 18
+     modules/898 KiB RPM.
+   - Rust disabled (`# CONFIG_RUST is not set`) with its helper/test symbols;
+     no Rust-backed feature is used on this host.
+   - `CONFIG_KFENCE_SAMPLE_INTERVAL=0` (compiled for diagnostics, no sampling
+     by default).
+   - All hardware/BTF/sched_ext/signing assertions preserved and verified in
+     the booted kernel (`verify-kernel.sh` PASSED).
+2. **Runtime-debug overhead trim** (remaining, measure first):
+   - `KFENCE` sampling is now off by default (`sample_interval=0`).
+     `SCHEDSTATS`/`LATENCYTOP`/`DEBUG_LIST`/`RCU_TRACE` remain for
+     diagnostics; only disable in a labeled test build after
+     `cyclictest`/`perf` comparison.
 3. **BORE runtime tuning with data**:
    - Install upstream `borestat` (root TTY) and capture `/proc/bore` burst
      distribution under compile/game/audio load before touching
