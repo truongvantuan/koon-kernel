@@ -255,7 +255,7 @@ Three local caches keep update rebuilds fast:
   snapshot cheap:
   ```sh
   ./scripts/kernel-dev-7.4.sh init \
-      ~/rpmbuild-7.4/BUILD/kernel-7.4.0-build/kernel-7.4/linux-7.4.0-59.koon.hp.74f.fc46.x86_64 \
+      ~/rpmbuild-7.4/BUILD/kernel-7.4.0-build/kernel-7.4/linux-7.4.0-59.koon.hp.74j.fc46.x86_64 \
       build-7.4/kernel/koon-bore.patch
 
   # Next BORE update: reverse old patch, apply new patch, incremental make
@@ -371,7 +371,8 @@ For the EliteDesk 405 G6 profile, the optional host-tuning helper:
   keeping all stable DPM/display features), and refreshes the initramfs.
 - Writes `/etc/sysctl.d/99-koon-runtime.conf` with Linux-tkg/Zenify inspired
   runtime tuning: `vm.vfs_cache_pressure=50`, `kernel.sched_rt_runtime_us=980000`
-  and `vm.swappiness=10`, and applies it live.
+  and `vm.swappiness=10`, plus `/etc/sysctl.d/99-sched-bore.conf`
+  (`kernel.sched_bore=1`), and applies them live.
 - Writes `/etc/tmpfiles.d/99-koon-thp.conf` to enable THP `always` with
   `defer+madvise` background fallback compaction (benchmarked: 3.8× faster
   first touch and 2.1× faster random 4K access for default apps).
@@ -409,7 +410,8 @@ It writes `/etc/modprobe.d/99-koon-audio.conf`,
 `/etc/modprobe.d/99-koon-gpu.conf`, `/etc/udev/rules.d/90-disable-usb-wakeup.rules`,
 `/etc/NetworkManager/conf.d/99-koon-wifi.conf`,
 `/etc/modules-load.d/99-koon-hp.conf`,
-`/etc/sysctl.d/99-koon-runtime.conf`, `/etc/tmpfiles.d/99-koon-thp.conf`,
+`/etc/sysctl.d/99-koon-runtime.conf`, `/etc/sysctl.d/99-sched-bore.conf`,
+`/etc/tmpfiles.d/99-koon-thp.conf`,
 `/etc/pipewire/pipewire.conf.d/99-koon-lowlatency.conf`,
 `/usr/local/libexec/koon-storage-health.sh`, and the
 `koon-storage-health`/`koon-btrfs-scrub` systemd units, updates `/etc/fstab`
@@ -425,7 +427,8 @@ After rebooting into the local kernel, run the automated verification:
 ```
 
 It checks the boot command line (`threadirqs`), BTF/sched_ext/BORE/HP-driver
-config, AMD P-state, sysctl values, THP `always` + `defer+madvise`, `noatime`
+config, slimming assertions (`NR_CPUS=64`, no `MAXSMP`, KUnit, or Rust,
+KFENCE sampling off), AMD P-state, sysctl values, THP `always` + `defer+madvise`, `noatime`
 mounts, PipeWire quantum 256, threaded IRQs, storage health/scrub timers,
 `ryzen_smu` signing and BTF sections, GPU/audio/Wi-Fi/Bluetooth/NVMe/zram,
 failed systemd units, and kernel oops/panic or sched_ext kfunc-registration

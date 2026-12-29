@@ -1,5 +1,16 @@
 # `.koon.hp.74i` adjustments review — 2026-12-28
 
+> **Superseded note (2026-12-29):** this review documents the `.74i` build.
+> Several statements below were overtaken by `.koon.hp.74j` and the 2026-12-29
+> cleanup: `.74g` was removed (installed set is now `.74j`/`.74i`/`.74h`,
+> matching `installonly_limit=3`, not 4); `CONFIG_RUST` and `CONFIG_NR_CPUS`/
+> MAXSMP slimming were implemented in `.74j` (see
+> [kernel-74j-build-install-verification-2026-12-28.md](kernel-74j-build-install-verification-2026-12-28.md));
+> a weekly Btrfs scrub and daily storage health timers now exist (see
+> [system-report-audit-2026-12-29.md](system-report-audit-2026-12-29.md));
+> and `kernel.sched_bore=1` is now installed by `apply-host-tuning.sh`. The
+> `.74i` tuning analysis and findings remain accurate as history.
+
 Full inventory and review of every adjustment, optimization, and tweak in the
 current custom kernel (`7.4.0-59.koon.hp.74i.fc46.x86_64`, BORE 7.1.0r2) on
 the HP EliteDesk 405 G6. Sources inspected: `configs/koon-overrides-7.4.config`,

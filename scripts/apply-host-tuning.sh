@@ -217,6 +217,17 @@ vm.swappiness = 10
 EOF
 log "Wrote /etc/sysctl.d/99-koon-runtime.conf"
 
+# Keep BORE selected at boot (built into the fairness scheduler). If a
+# sched_ext scheduler is manually loaded, the kernel restores BORE when that
+# scheduler exits.
+install_config /etc/sysctl.d/99-sched-bore.conf <<'EOF'
+# Selected scheduler: BORE (built into the fairness scheduler).
+# Keep BORE enabled at boot; if a sched_ext scheduler is manually loaded,
+# BORE is automatically restored by the kernel when that scheduler exits.
+kernel.sched_bore = 1
+EOF
+log "Wrote /etc/sysctl.d/99-sched-bore.conf"
+
 # THP benchmark (2026-12-20, 4 GiB allocation, 4 KiB random access):
 #   madvise default app: touch 1.747 s, rand 0.073 s, 0 MiB AnonHugePages
 #   always default app:  touch 0.456 s, rand 0.033 s, 4096 MiB AnonHugePages
@@ -349,7 +360,8 @@ if command -v sysctl >/dev/null 2>&1; then
     sysctl -w vm.vfs_cache_pressure=50 >/dev/null 2>&1 || true
     sysctl -w kernel.sched_rt_runtime_us=980000 >/dev/null 2>&1 || true
     sysctl -w vm.swappiness=10 >/dev/null 2>&1 || true
-    log "Live sysctl: vfs_cache_pressure=$(sysctl -n vm.vfs_cache_pressure 2>/dev/null || echo n/a) sched_rt_runtime_us=$(sysctl -n kernel.sched_rt_runtime_us 2>/dev/null || echo n/a) swappiness=$(sysctl -n vm.swappiness 2>/dev/null || echo n/a)"
+    sysctl -w kernel.sched_bore=1 >/dev/null 2>&1 || true
+    log "Live sysctl: vfs_cache_pressure=$(sysctl -n vm.vfs_cache_pressure 2>/dev/null || echo n/a) sched_rt_runtime_us=$(sysctl -n kernel.sched_rt_runtime_us 2>/dev/null || echo n/a) swappiness=$(sysctl -n vm.swappiness 2>/dev/null || echo n/a) sched_bore=$(sysctl -n kernel.sched_bore 2>/dev/null || echo n/a)"
 fi
 if command -v systemd-tmpfiles >/dev/null 2>&1 && [[ -f /etc/tmpfiles.d/99-koon-thp.conf ]]; then
     systemd-tmpfiles --create /etc/tmpfiles.d/99-koon-thp.conf >/dev/null 2>&1 || true

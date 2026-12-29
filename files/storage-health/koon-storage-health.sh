@@ -11,6 +11,11 @@ mkdir -p "$STATE_DIR"
 status=0
 say() { printf '%s koon-storage-health: %s\n' "$(date -Is)" "$*"; }
 
+if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
+    say "ERROR must run as root (NVMe SMART log access)"
+    exit 1
+fi
+
 # 1. Btrfs device error counters.
 btrfs_stats="$(btrfs device stats / 2>/dev/null || true)"
 btrfs_bad="$(printf '%s\n' "$btrfs_stats" | awk -F'[.[:space:]]+' '/_errs/ && $0 !~ / 0$/' || true)"

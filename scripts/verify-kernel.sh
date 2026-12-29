@@ -69,7 +69,12 @@ for line in \
     'CONFIG_BT_HCIBTUSB=m' \
     'CONFIG_R8169=m' \
     'CONFIG_BLK_DEV_NVME=m' \
-    'CONFIG_MODULE_SIG_SHA512=y'; do
+    'CONFIG_MODULE_SIG_SHA512=y' \
+    'CONFIG_NR_CPUS=64' \
+    '# CONFIG_MAXSMP is not set' \
+    '# CONFIG_KUNIT is not set' \
+    '# CONFIG_RUST is not set' \
+    'CONFIG_KFENCE_SAMPLE_INTERVAL=0'; do
     check_config_line "$line"
 done
 if grep -qxF 'CONFIG_TCP_CONG_BBR3=y' "$cfg"; then
