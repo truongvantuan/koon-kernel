@@ -2,9 +2,10 @@
 
 > **Stability note (2026-12-28):** `.koon.hp.74j` (these 7.4 backports synced
 > with Zen `7.4/fixes` and `7.4/bbr3`, with BORE 7.1.0r2 and the slimming
-> profile) is the verified default kernel; `.koon.hp.74i`, `.koon.hp.74h`,
-> and `.koon.hp.74g` remain installed fallbacks. `.koon.hp.74e` was rotated
-> out to free its UKI from the 599 MiB ESP. The earlier `.koon.hp.74f` build
+> profile) is the verified default kernel; `.koon.hp.74i` and `.koon.hp.74h`
+> remain installed fallbacks. `.koon.hp.74e` and `.koon.hp.74g` were rotated
+> out to keep the 599 MiB ESP healthy and match the 3-kernel DNF limit. The
+> earlier `.koon.hp.74f` build
 > remains removed and is not reinstalled; follow-up evidence for its no-trace
 > unclean boots pointed primarily to hardware/firmware and unsafe
 > Super-I/O/EC/HMIF probes from the parallel BIOS session: two crashes directly

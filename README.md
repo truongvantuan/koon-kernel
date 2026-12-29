@@ -282,9 +282,10 @@ tree) provides the speedup for installable RPMs.
 > **Stability note (2026-12-28):** `.koon.hp.74j` is the verified default,
 > integrating **BORE 7.1.0r2 (upstream testing)** on the current 7.4/Zen
 > baseline with the slimming profile (`CONFIG_NR_CPUS=64`, no `MAXSMP`, KUnit
-> and Rust disabled, KFENCE compiled with sampling off). `.koon.hp.74i`,
-> `.koon.hp.74h`, and `.koon.hp.74g` are retained as installed fallbacks;
-> `.koon.hp.74e` was rotated out to free the 113 MiB UKI on the 599 MiB ESP.
+> and Rust disabled, KFENCE compiled with sampling off). `.koon.hp.74i` and
+> `.koon.hp.74h` are retained as installed fallbacks; `.koon.hp.74e` and
+> `.koon.hp.74g` were rotated out to keep the 599 MiB ESP healthy and match
+> DNF's `installonly_limit=3`.
 > The earlier `.koon.hp.74f` build remains removed and is not reinstalled;
 > its three pre-2026-12-24 unclean boots were investigated and the balance of
 > evidence pointed to hardware/firmware and unsafe Super-I/O/EC/HMIF probing
@@ -300,6 +301,7 @@ tree) provides the speedup for installable RPMs.
 > [docs/kernel-74i-adjustments-review-2026-12-28.md](docs/kernel-74i-adjustments-review-2026-12-28.md),
 > [docs/optimization-refactor-backlog-2026-12-28.md](docs/optimization-refactor-backlog-2026-12-28.md),
 > [docs/nvme-timeout-incident-2026-12-28.md](docs/nvme-timeout-incident-2026-12-28.md),
+> [docs/system-report-audit-2026-12-29.md](docs/system-report-audit-2026-12-29.md),
 > [docs/crash-investigation-2026-12-24.md](docs/crash-investigation-2026-12-24.md),
 > and [docs/bios-config-2026-12-24.md](docs/bios-config-2026-12-24.md).
 
@@ -313,7 +315,7 @@ separate from the stable 7.3 build:
 - SRPM/work directories: `output-7.4/`, `build-7.4/`
 - Binary rpmbuild top: `~/rpmbuild-7.4`
 - Package buildid: `.koon.hp.74j` (experimental, verified default)
-- Installed rollbacks: `.koon.hp.74i` / `.koon.hp.74h` / `.koon.hp.74g` (UEFI fallback order after `.74j`)
+- Installed rollbacks: `.koon.hp.74i` / `.koon.hp.74h` (UEFI fallback order after `.74j`)
 - Slimming profile: `CONFIG_NR_CPUS=64` / no `MAXSMP`, KUnit and Rust disabled, `CONFIG_KFENCE_SAMPLE_INTERVAL=0`; modules-internal trimmed from 220 to 18 test modules (11 MiB to 898 KiB RPM)
 - BORE: **7.1.0r2** (upstream testing patch, default `KOON_BORE_VERSION=7.1.0r2`; `/proc/bore` and borestat available)
 - Linux-tkg sources: selected patches verified against commit `6f2a3d7`

@@ -112,6 +112,18 @@ booted kernel on the HP EliteDesk 405 G6.
   `/var/lib/systemd/pstore` empty. Existing benign firmware/ACPI/amdgpu
   messages unchanged.
 
+## Follow-up (2026-12-29): old-kernel rotation
+
+The 2026-12-29 system-report audit found ESP at 79% (472/599 MiB) with four
+7.4 kernels (`.74g/.74h/.74i/.74j`) installed while DNF's default
+`installonly_limit` is 3. The oldest `.74g` package set was removed
+(`/home/tvtuan/kernel-dev/zen-audit/remove-74g-20261229.log`), restoring the
+intended 3-kernel set (`.74j` default, `.74i`/`.74h` fallbacks), freeing 113
+MiB of ESP (now 359/599 MiB, 60%), and leaving UEFI BootOrder
+`0005,0004,0000,0007,0002`. `verify-kernel.sh` then passed **105 OK / 0 WARN /
+0 FAIL**. Details:
+[system-report-audit-2026-12-29.md](system-report-audit-2026-12-29.md).
+
 ## Logs
 
 - Build: `~/kernel-dev/zen-audit/build-74j.log`
