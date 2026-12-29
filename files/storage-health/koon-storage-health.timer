@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Kōon Btrfs and NVMe storage health check
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+RandomizedDelaySec=15m
+Persistent=true
+Unit=koon-storage-health.service
+
+[Install]
+WantedBy=timers.target

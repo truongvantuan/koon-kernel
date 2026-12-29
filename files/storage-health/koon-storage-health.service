@@ -1,0 +1,10 @@
+[Unit]
+Description=Kōon Btrfs and NVMe storage health check
+After=local-fs.target
+ConditionPathIsMountPoint=/
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/koon-storage-health.sh
+Nice=19
+IOSchedulingClass=idle

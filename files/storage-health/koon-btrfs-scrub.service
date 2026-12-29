@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly Btrfs scrub of the root filesystem
+After=local-fs.target
+ConditionPathIsMountPoint=/
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/bin/btrfs scrub start -B -d /

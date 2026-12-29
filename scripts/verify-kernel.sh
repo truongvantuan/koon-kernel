@@ -397,6 +397,13 @@ else
     bad "Btrfs reports device errors: $(printf '%s' "$btrfs_errors" | tr '\n' ';' | sed 's/;*$//')"
 fi
 if zramctl 2>/dev/null | grep -q '/dev/zram0'; then ok "zram swap present"; else bad "zram swap missing"; fi
+for timer in koon-storage-health.timer koon-btrfs-scrub.timer; do
+    if systemctl is-enabled --quiet "$timer" 2>/dev/null && systemctl is-active --quiet "$timer" 2>/dev/null; then
+        ok "timer active: $timer"
+    else
+        warn "timer not active: $timer (run scripts/apply-host-tuning.sh)"
+    fi
+done
 
 if systemctl --failed --no-legend --no-pager 2>/dev/null | grep -q .; then
     bad "failed systemd units: $(systemctl --failed --no-legend --no-pager 2>/dev/null | awk '{print $1}' | paste -sd, -)"

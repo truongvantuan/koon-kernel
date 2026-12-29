@@ -377,6 +377,9 @@ For the EliteDesk 405 G6 profile, the optional host-tuning helper:
   first touch and 2.1× faster random 4K access for default apps).
 - Adds `noatime` to `/`, `/home`, `/boot`, and `/boot/efi` in `/etc/fstab`
   and remounts them live (benchmarked: 0.10 s → 0.08 s for 20k files on /home).
+- Installs `koon-storage-health.timer` (daily Btrfs/NVMe health check with
+  NVMe error-log baseline tracking) and `koon-btrfs-scrub.timer` (weekly
+  low-priority scrub of `/`).
 - Installs `/etc/pipewire/pipewire.conf.d/99-koon-lowlatency.conf` with a
   256-frame quantum and `max-quantum=256` (5.33 ms at 48 kHz, zero xruns
   under full stress; 128 frames xruned).
@@ -406,8 +409,10 @@ It writes `/etc/modprobe.d/99-koon-audio.conf`,
 `/etc/modprobe.d/99-koon-gpu.conf`, `/etc/udev/rules.d/90-disable-usb-wakeup.rules`,
 `/etc/NetworkManager/conf.d/99-koon-wifi.conf`,
 `/etc/modules-load.d/99-koon-hp.conf`,
-`/etc/sysctl.d/99-koon-runtime.conf`, `/etc/tmpfiles.d/99-koon-thp.conf`, and
-`/etc/pipewire/pipewire.conf.d/99-koon-lowlatency.conf`, updates `/etc/fstab`
+`/etc/sysctl.d/99-koon-runtime.conf`, `/etc/tmpfiles.d/99-koon-thp.conf`,
+`/etc/pipewire/pipewire.conf.d/99-koon-lowlatency.conf`,
+`/usr/local/libexec/koon-storage-health.sh`, and the
+`koon-storage-health`/`koon-btrfs-scrub` systemd units, updates `/etc/fstab`
 with `noatime`, and applies the live settings where possible.
 `iwlmvm power_scheme=1` is a module-load setting, so it takes effect after the
 next reboot or Wi-Fi module reload; interface power-save is disabled
@@ -421,9 +426,10 @@ After rebooting into the local kernel, run the automated verification:
 
 It checks the boot command line (`threadirqs`), BTF/sched_ext/BORE/HP-driver
 config, AMD P-state, sysctl values, THP `always` + `defer+madvise`, `noatime`
-mounts, PipeWire quantum 256, threaded IRQs, `ryzen_smu` signing and BTF
-sections, GPU/audio/Wi-Fi/Bluetooth/NVMe/zram, failed systemd units, and
-kernel oops/panic or sched_ext kfunc-registration failures.
+mounts, PipeWire quantum 256, threaded IRQs, storage health/scrub timers,
+`ryzen_smu` signing and BTF sections, GPU/audio/Wi-Fi/Bluetooth/NVMe/zram,
+failed systemd units, and kernel oops/panic or sched_ext kfunc-registration
+failures.
 
 ## Credits
 

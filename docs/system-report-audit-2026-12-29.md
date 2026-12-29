@@ -56,9 +56,33 @@ The four-kernel/ESP capacity issue was real and was fixed immediately:
   `0005(.74j),0004(.74i),0000(.74h),0007,0002`.
 - ESP now **359 MiB used / 241 MiB free (60%)**, down from 472/128 (79%);
   `/boot` 693 MiB used / 1.2 GiB free (38%).
-- `verify-kernel.sh`: **PASSED — 105 OK, 0 WARN, 0 FAIL**.
+- `verify-kernel.sh`: **PASSED — 105 OK, 0 WARN, 0 FAIL** before the timer
+  check was added; **107 OK, 0 WARN, 0 FAIL** after both storage timers were
+  installed and verified active.
 - `.74g` remains rebuildable from `~/rpmbuild-7.4/RPMS/x86_64/` if ever
   needed; `.74e`/`.74f` remain removed as previously documented.
+
+## Additional tweak applied (2026-12-29): storage monitoring timers
+
+Implemented the report's monitoring recommendation as reproducible repo files
+and installed/enabled them on the host:
+
+- `files/storage-health/koon-storage-health.sh` installed to
+  `/usr/local/libexec/koon-storage-health.sh`; `koon-storage-health.timer`
+  runs daily at 04:15 (+≤15 min) and logs Btrfs device stats, NVMe SMART
+  critical/media errors, NVMe `num_err_log_entries` baseline increases
+  (baseline initialized at **349**), current-boot NVMe/Btrfs error lines, and
+  the last scrub summary. Nonzero status on new errors.
+- `koon-btrfs-scrub.timer` runs a low-priority (`Nice=19`,
+  `IOSchedulingClass=idle`) weekly Btrfs scrub of `/` on Sundays 03:00
+  (+≤1 h), `Persistent=true`.
+- Both timers verified enabled/active (`systemctl list-timers`); initial health
+  run passed with Btrfs clean, SMART `critical_warning=0`, `media_errors=0`,
+  `num_err_log_entries=349` baseline, no current-boot NVMe/Btrfs errors, and
+  last scrub clean. `scripts/apply-host-tuning.sh` now installs these units;
+  `scripts/verify-kernel.sh` checks both timers.
+- `xdg-desktop-portal-gnome` has no newer package in the configured Fedora 45
+  repos (still 51.0-2.fc45); no update available to apply.
 
 ## Additional tweaks / optimizations recommended (not applied blindly)
 

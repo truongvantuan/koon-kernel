@@ -119,13 +119,15 @@ without waiting for a 7.4.y/Fedora trigger (see
 
 ## P3 — Maintenance automation
 
-- Add a weekly `btrfs scrub` systemd timer unit (scrubs currently manual; all
-  prior scrubs were clean before the Dec 28 NVMe event).
-- Add optional SMART/NVMe error-log health check script/cron; report
-  `media_errors`, `critical_warning`, `num_err_log_entries`, and Btrfs stats.
-- After the NVMe incident: decide whether `nvme_core.default_ps_max_latency_us=0`
-  should be added to `/etc/kernel/cmdline` and every UKI load option, or kept
-  as a test-only kernel argument.
+- **Implemented (2026-12-29):** `koon-storage-health.timer` daily checks Btrfs
+  error counters, NVMe SMART (`critical_warning`, `media_errors`,
+  `num_err_log_entries` baseline), and current-boot NVMe/Btrfs error lines;
+  `koon-btrfs-scrub.timer` runs a weekly low-priority scrub. Installed by
+  `scripts/apply-host-tuning.sh` and verified by `scripts/verify-kernel.sh`
+  (currently 107 OK / 0 WARN / 0 FAIL).
+- **Still open:** decide whether `nvme_core.default_ps_max_latency_us=0`
+  should be added to `/etc/kernel/cmdline` and UKI load options, or kept as a
+  test-only kernel argument if resets recur.
 
 ## Explicitly rejected / do not adopt
 

@@ -3,6 +3,9 @@
 # Run as root: sudo ./scripts/apply-host-tuning.sh
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 log() { printf '==> %s\n' "$*"; }
 
@@ -383,6 +386,25 @@ if [[ -n "${SUDO_USER:-}" && "${SUDO_USER:-}" != root ]] && command -v runuser >
             systemctl --user restart pipewire.service pipewire-pulse.service wireplumber.service \
             >/dev/null 2>&1 || true
     fi
+fi
+
+# Storage reliability monitoring after the 2026-12-28 NVMe timeout incident:
+# daily Btrfs/NVMe health check (tracks NVMe error-log baseline) plus a weekly
+# low-priority Btrfs scrub of the root filesystem.
+install -D -m 0755 "$REPO_ROOT/files/storage-health/koon-storage-health.sh" \
+    /usr/local/libexec/koon-storage-health.sh
+for unit in \
+    koon-storage-health.service \
+    koon-storage-health.timer \
+    koon-btrfs-scrub.service \
+    koon-btrfs-scrub.timer; do
+    install -D -m 0644 "$REPO_ROOT/files/storage-health/$unit" "/etc/systemd/system/$unit"
+done
+log "Wrote storage health check and weekly Btrfs scrub units"
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload
+    systemctl enable --now koon-storage-health.timer koon-btrfs-scrub.timer >/dev/null 2>&1 || true
+    log "Storage timers: health=$(systemctl is-enabled koon-storage-health.timer 2>/dev/null || echo n/a) scrub=$(systemctl is-enabled koon-btrfs-scrub.timer 2>/dev/null || echo n/a)"
 fi
 
 # amdgpu loads before /usr is available in some initramfs setups; refresh the
