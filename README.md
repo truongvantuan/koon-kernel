@@ -378,9 +378,9 @@ For the EliteDesk 405 G6 profile, the optional host-tuning helper:
   first touch and 2.1× faster random 4K access for default apps).
 - Adds `noatime` to `/`, `/home`, `/boot`, and `/boot/efi` in `/etc/fstab`
   and remounts them live (benchmarked: 0.10 s → 0.08 s for 20k files on /home).
-- Installs `koon-storage-health.timer` (daily Btrfs/NVMe health check with
-  NVMe error-log baseline tracking) and `koon-btrfs-scrub.timer` (weekly
-  low-priority scrub of `/`).
+- Installs `koon-storage-health.timer` (daily Btrfs/NVMe/`IO_PAGE_FAULT`
+  health check with NVMe error-log baseline tracking) and
+  `koon-btrfs-scrub.timer` (weekly low-priority scrub of `/`).
 - Installs `/etc/pipewire/pipewire.conf.d/99-koon-lowlatency.conf` with a
   256-frame quantum and `max-quantum=256` (5.33 ms at 48 kHz, zero xruns
   under full stress; 128 frames xruned).

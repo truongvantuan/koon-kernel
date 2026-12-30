@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Daily Kōon storage health check: Btrfs error counters, NVMe SMART counters,
-# and current-boot NVMe/Btrfs error lines. Exits non-zero on new errors so the
-# systemd unit is visible in `systemctl --failed`.
+# and current-boot NVMe/Btrfs/IO_PAGE_FAULT error lines. Exits non-zero on new
+# errors so the systemd unit is visible in `systemctl --failed`.
 set -uo pipefail
 
 STATE_DIR=/var/lib/koon-storage-health
@@ -74,15 +74,15 @@ else
     say "WARN NVMe device /dev/nvme0 or nvme tool unavailable"
 fi
 
-# 3. Current-boot kernel NVMe/Btrfs error lines.
+# 3. Current-boot kernel NVMe/Btrfs/IOMMU fault lines.
 boot_errors="$(journalctl -b -k --no-pager 2>/dev/null \
-    | grep -E 'nvme.*(timeout|reset|error|abort)|I/O error, dev nvme|BTRFS error' || true)"
+    | grep -E 'nvme.*(timeout|reset|error|abort)|I/O error, dev nvme|BTRFS error|IO_PAGE_FAULT' || true)"
 if [[ -n "$boot_errors" ]]; then
-    say "ERROR current boot has NVMe/Btrfs error lines: $(printf '%s\n' "$boot_errors" | wc -l)"
+    say "ERROR current boot has NVMe/Btrfs/IO_PAGE_FAULT error lines: $(printf '%s\n' "$boot_errors" | wc -l)"
     printf '%s\n' "$boot_errors" | tail -10
     status=1
 else
-    say "OK current boot has no NVMe/Btrfs error lines"
+    say "OK current boot has no NVMe/Btrfs/IO_PAGE_FAULT error lines"
 fi
 
 # 4. Last scrub summary (for operator visibility).

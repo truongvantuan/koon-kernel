@@ -133,6 +133,7 @@ CONFIG_NR_CPUS=64
 # CONFIG_MAXSMP is not set
 # CONFIG_KUNIT is not set
 # CONFIG_RUST is not set
+CONFIG_DRM_PANIC_SCREEN="user"
 CONFIG_KFENCE_SAMPLE_INTERVAL=0
 EOF
 if [[ "${KOON_O3:-0}" == 1 ]]; then
